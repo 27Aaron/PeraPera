@@ -4,24 +4,20 @@ English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
 
-A self-hosted console for daily reading challenges and weekly reward claims. Account data stays in a local SQLite database, and notifications go through Bark, Telegram, ServerChan or PushPlus.
-
-The console UI is Chinese-only; menu names below include the Chinese labels.
+A self-hosted console that automates reading challenges and weekly reward claims, and sends a notification when a run completes or fails. Account data stays in a local SQLite database.
 
 ## Features
 
-- **Daily reading challenge**: runs at a set time for a set number of minutes each day. It checks first: if you already read at least 1 minute that day, the run is skipped (can be turned off). Leave the book list empty to read a random shelf book, or pick a few. Runs can also be started manually; an interrupted run resumes on the next start.
-- **Automatic reward claims**: pick a reward tier and prize once; the same prize is claimed every week as soon as it is unlocked.
-- **Notifications**: Bark, Telegram, ServerChan (Server酱) and PushPlus, sent when a run completes, is interrupted or fails.
-- **Local account storage**: log in by scanning a QR code. Credentials and settings stay in a local SQLite database.
-- **Multiple accounts**: manage several accounts; each has its own reading challenge and reward settings.
-- **Optional password protection**: set a console username and password to require login. Sessions last 7 days; changing them and restarting signs out existing sessions. Cookies are SameSite, and cross-origin requests are rejected. Without a password, only loopback names, IP-literal `Host` values, and names listed in `PERAPERA_ALLOWED_HOSTS` are accepted, so a hostile page cannot reach the console through DNS rebinding.
-- **Run log**: filter by account and level to see scheduling, credential renewal, reading reports and notification results.
-- **Web console**: light and dark themes, responsive on phones.
+- **Daily reading challenge**: runs every day at the configured time and duration; skips when at least 1 minute was already read that day; pick books or leave the list empty to choose a random shelf book; manual runs and resume are supported.
+- **Automatic reward claims**: pick a tier and prize once; it is claimed every week as soon as it unlocks.
+- **Notifications**: Bark, Telegram, ServerChan and PushPlus, sent when a run completes, is interrupted or fails.
+- **Multiple accounts**: sign in with a QR code; each account keeps its own settings; optional console password.
+- **Run log**: filter by account and level to see scheduling, renewal, reading reports and notification results.
+- **Web console**: light and dark themes, phone-friendly.
 
 ## Quick start
 
-Open <http://127.0.0.1:8080> after starting. Account data defaults to `data/perapera.db` in the current directory.
+Open <http://127.0.0.1:8080> after starting; data defaults to `data/perapera.db`.
 
 ### Docker
 
@@ -34,39 +30,17 @@ docker run -d --name perapera \
   ghcr.io/27aaron/perapera:latest
 ```
 
-> `--stop-signal SIGINT` lets the app shut down cleanly when the container stops instead of being killed after the timeout.
-
-The container listens on `0.0.0.0`, so anyone who can reach port 8080 can manage accounts and read credentials. If the port is open to your LAN or the internet, add `-e PERAPERA_USERNAME=... -e PERAPERA_PASSWORD=...` to require login. Without a password, the app prints a warning at startup.
-
-The repository also ships a `compose.yaml`; clone it and run `docker compose up -d`.
+If the port is reachable from your LAN or the internet, set `PERAPERA_USERNAME` and `PERAPERA_PASSWORD`; without a password, anyone who can reach the port can manage accounts. The repository also ships `compose.yaml`; run `docker compose up -d`.
 
 ### Prebuilt binaries
 
-Download a build from [Releases](https://github.com/27Aaron/PeraPera/releases). Builds are published for Linux, macOS and Windows on amd64 and arm64.
-
-```bash
-chmod +x perapera-<platform>
-./perapera-<platform>
-```
+Download the build for your platform from [Releases](https://github.com/27Aaron/PeraPera/releases).
 
 ### Nix
 
-Run or install the program from the flake:
-
 ```bash
-# Run without installing
 nix run github:27Aaron/PeraPera
-
-# Install into the current profile
 nix profile install github:27Aaron/PeraPera
-```
-
-Or add it as an input to your own flake:
-
-```nix
-{
-  inputs.perapera.url = "github:27Aaron/PeraPera";
-}
 ```
 
 ### From source
@@ -77,25 +51,23 @@ go run ./cmd/perapera
 go build -o perapera ./cmd/perapera && ./perapera
 ```
 
-Requires Go 1.27 or later. `nix develop` provides a ready development shell.
+Requires Go 1.27 or later.
 
-## Getting started
+## Usage
 
-1. **Add an account**: go to My Accounts (我的账号), click Add Account (添加账户), and scan the QR code.
-2. **Set up the reading challenge**: open Reading Challenge (阅读挑战), optionally pick books, set the daily start time and duration, and save.
-3. **Turn on the schedule**: enable the daily reading switch (每天自动参与阅读挑战).
-4. **Choose rewards**: on My Reading (我的阅读), pick a prize for a reward tier.
-5. **Set up notifications**: fill in a channel under Notifications (推送设置) and send a test message.
-6. **Check the log**: when something goes wrong, filter Run Log (运行日志) by account and level first.
+1. Add an account in My Accounts (我的账号) by scanning the QR code.
+2. In Reading Challenge (阅读挑战), set the books, start time and duration, then enable automatic participation.
+3. In My Reading (我的阅读), choose a reward tier.
+4. In Notifications (推送设置), fill in the channel parameters and send a test message.
+5. When something goes wrong, filter Run Log (运行日志) by account and level.
 
-## How it behaves
+## Behavior
 
-- A run reports progress every 30 seconds; the page shows the current progress.
-- Stopping a run yourself prevents an automatic retry that day. A crash, restart or abnormal exit resumes it on the next start.
-- When a session expires, the app renews it and saves the new credentials immediately. If renewal keeps failing, refresh the account on My Accounts and scan the QR code again if needed.
-- The daily start time uses the process time zone. The Docker image defaults to `Asia/Shanghai`; a binary uses the system zone, so set `TZ=Asia/Shanghai` on a UTC server.
-- Deleting an account removes only local data (credentials, reading settings, run log entries and reward choices). The upstream account is not affected.
-- Data lives in `data/perapera.db`. Back up the whole `data/` directory, preferably with the service stopped.
+- Stopping a run manually prevents an automatic retry that day; a crash, restart or abnormal exit resumes it on the next start.
+- An expired session is renewed and the new credentials are saved; if renewal keeps failing, refresh the account on the accounts page or scan the QR code again.
+- Daily times use the process time zone. Docker defaults to `Asia/Taipei`; a binary uses the system zone, so set `TZ` if you need another zone.
+- Deleting an account removes only local data; the upstream account is not affected.
+- Back up the whole `data/` directory, preferably with the service stopped.
 
 ## Configuration
 
@@ -108,8 +80,8 @@ Copy `.env.example` to `.env`, or set environment variables:
 | `PERAPERA_DB` | `data/perapera.db` | SQLite database path |
 | `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
 | `PERAPERA_PASSWORD` | empty | Console login password |
-| `PERAPERA_ALLOWED_HOSTS` | empty | Extra DNS `Host` names (comma-separated) accepted while no password is set; loopback names and IP addresses are always accepted, other DNS names are rejected |
-| `TZ` | system time zone (`Asia/Shanghai` in the image) | Time zone used for the daily schedule |
+| `PERAPERA_ALLOWED_HOSTS` | empty | Extra DNS `Host` names (comma-separated) accepted while no password is set; loopback names and IP addresses are always accepted |
+| `TZ` | system time zone (`Asia/Taipei` in the image) | Time zone used for the daily schedule |
 
 ## Development
 
@@ -122,8 +94,4 @@ gofmt -l .
 
 ## Changelog
 
-- [Release notes](CHANGELOG.md) (in Chinese)
-
-## Disclaimer
-
-This project is for personal learning and research only. Follow the upstream service's user agreement and keep usage at a reasonable rate. You are responsible for any account, data or other issues that arise from using this project.
+See [CHANGELOG.md](CHANGELOG.md) (in Chinese).

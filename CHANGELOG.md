@@ -11,6 +11,7 @@
 
 ### 变更
 
+- Docker 镜像与 `compose.yaml` 的默认时区改为 `Asia/Taipei`
 - 项目更名:`WeRead-Kit` → `PeraPera`;仓库、Go module、二进制、Docker 镜像和 Nix 包同步改为 `PeraPera` / `perapera`
 - 环境变量前缀:`WEREAD_*` → `PERAPERA_*`;默认数据库:`data/weread.db` → `data/perapera.db`
 - 数据库表、会话 Cookie 和浏览器存储键同步更名;上游微信读书协议保持不变
