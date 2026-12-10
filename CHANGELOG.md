@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 变更
+
+- 项目更名:`WeRead-Kit` → `PeraPera`;仓库、Go module、二进制、Docker 镜像和 Nix 包同步改为 `PeraPera` / `perapera`
+- 环境变量前缀:`WEREAD_*` → `PERAPERA_*`;默认数据库:`data/weread.db` → `data/perapera.db`
+- 数据库表、会话 Cookie 和浏览器存储键同步更名;上游微信读书协议保持不变
+- 本版本为破坏性变更:升级前请更新配置,旧数据库和登录会话不会自动迁移
+
 ## [v0.5.4] - 2026-11-23
 
 ### 修复
