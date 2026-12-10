@@ -5,17 +5,13 @@
 ### 安全
 
 - 登录失败锁定只延迟错误的密码尝试，正确密码始终可以登录：未认证请求无法再通过反复失败把控制台锁死
-- 未设置密码时只接受回环名称、IP 形式的 `Host` 与 `PERAPERA_ALLOWED_HOSTS` 中的名称，防止恶意网页通过 DNS 重绑定读取账号与推送配置；通过 DNS 名称访问时需显式放行
+- 未设置密码时只接受回环名称与 IP 形式的 `Host`，防止恶意网页通过 DNS 重绑定读取账号与推送配置；其他名称需显式放行
 - 登录失败日志不再按请求逐条写入（锁定期间尤其明显），避免未认证请求刷掉真实日志
 - HTTP 服务增加请求读取超时，慢速发送的请求体无法长期占用连接
 
 ### 变更
 
 - Docker 镜像与 `compose.yaml` 的默认时区改为 `Asia/Taipei`
-- 项目更名:`WeRead-Kit` → `PeraPera`;仓库、Go module、二进制、Docker 镜像和 Nix 包同步改为 `PeraPera` / `perapera`
-- 环境变量前缀:`WEREAD_*` → `PERAPERA_*`;默认数据库:`data/weread.db` → `data/perapera.db`
-- 数据库表、会话 Cookie 和浏览器存储键同步更名;上游微信读书协议保持不变
-- 本版本为破坏性变更:升级前请更新配置,旧数据库和登录会话不会自动迁移
 
 ## [v0.5.4] - 2026-11-23
 
@@ -65,7 +61,7 @@
 
 ### 修复
 
-- 凭据刷新单飞缓存按代际复用:持有已被消费的旧代凭据的调用方直接拿回最新一代,不再重复请求刷新接口(此前仅精确匹配同一份旧凭据时才复用,隔代调用会用已轮换的 refreshToken 再次请求);阅读会话失败重试同样改用上一场会话返回的最新凭据
+- 凭据刷新单飞缓存按代际复用:持有已被消费的旧代凭据的调用方直接拿回最新一代,不再重复请求刷新接口(此前仅精确匹配同一份旧凭据时才复用,隔代调用会用已轮换的续期凭据再次请求);阅读会话失败重试同样改用上一场会话返回的最新凭据
 - 周奖励自动领取在请求前预检本周已被官方拒绝的档位(此前仅日志去重,被拒档位仍每 5 分钟重复请求一次)
 - 推送服务非 2xx 时,错误信息附带响应体摘要
 - 数据库迁移对已版本化的库同样执行幂等补列(此前补列仅对新库生效)
@@ -202,19 +198,19 @@
 
 ### 修复
 
-- 续期得到的新凭据立即写入数据库。此前阅读会话结束时才保存，中途崩溃或浏览器断开都可能丢失轮换后的 `refreshToken`，只能重新扫码
+- 续期得到的新凭据立即写入数据库。此前阅读会话结束时才保存，中途崩溃或浏览器断开都可能丢失轮换后的续期凭据，只能重新扫码
 - 详情中某一项拉取失败时保留原有缓存，不再用空值覆盖书架和会员卡
 - 推送失败的错误信息不再包含 URL，Bark、Telegram、Server酱的密钥不会再写进日志
 - 删除账号时一并清理该账号的周奖励预约，重新扫码不会恢复旧设置
 - 书单为空时，调度器每天只记录一次跳过警告，不再每 30 秒重复一次
 - 阅读挑战页能识别调度器启动的会话并持续显示进度；切换账号后不再显示其他账号的状态
 - 运行日志自动刷新时不再跳回顶部；账号列表加载失败时显示错误提示
-- 关闭扫码弹窗或刷新二维码时结束旧的登录会话，不再继续轮询微信 5 分钟
-- `WEREAD_HOST` 设为 IPv6 地址时可以正常监听
+- 关闭扫码弹窗或刷新二维码时结束旧的登录会话，不再继续轮询上游服务 5 分钟
+- 监听地址设为 IPv6 地址时可以正常监听
 
 ### 优化
 
-- 修改 `WEREAD_USERNAME` 或 `WEREAD_PASSWORD` 并重启后，已登录的会话立即失效。升级到本版本后需要重新登录一次
+- 修改登录账号或密码并重启后，已登录的会话立即失效。升级到本版本后需要重新登录一次
 - 未设置登录密码且监听地址不是本机回环地址时，启动时输出警告
 - 版本检查结果缓存 1 小时，避免频繁打开页面触发 GitHub 接口限流
 - 外部字体改为异步加载，CDN 不可达时不再阻塞页面显示
@@ -259,7 +255,7 @@
 ### 修复
 
 - 修复网页会话桥接返回失效 Cookie 时阅读任务无法自动恢复的问题
-- 修复同一账号并发刷新凭据导致 `refreshToken` 互相覆盖的问题
+- 修复同一账号并发刷新凭据导致续期凭据互相覆盖的问题
 - 阅读心跳、章节信息和资料同步统一处理会话过期并自动续期
 - 阅读任务状态写入失败时停止启动任务并记录错误,避免断点丢失
 
@@ -278,22 +274,15 @@
 
 ## [v0.1.6] - 2026-09-14
 
-### 破坏性变更
-
-- 项目更名:**wxread → WeRead-Kit**(仓库、Go module、Nix 包、镜像、文档全部同步)
-- 环境变量前缀:`WXREAD_*` → `WEREAD_*`
-- 默认数据库文件:`data/wxread.db` → `data/weread.db`;compose 卷、登录 cookie、主题存储键同步更名
-- 不做旧数据自动迁移:升级后直接重建(重新扫码添加账号)
-
 ### 新功能
 
 - 新增 `GET /healthz` 与 `GET /readyz` 健康检查端点(绕过登录鉴权,readyz 会探测数据库)
-- 容器以非 root 用户 `weread` 运行,镜像补充 `tzdata` 与 `wget`
+- 容器以非 root 用户运行,镜像补充 `tzdata` 与 `wget`
 - CI 发布流程新增 checks 关卡(`go test -race` + `go vet`),通过后才构建容器镜像
 
 ### 修复
 
-- 启动时校验 `WEREAD_USERNAME` / `WEREAD_PASSWORD` 必须同时设置或同时留空,配置错误快速失败
+- 启动时校验登录账号与密码必须同时设置或同时留空,配置错误快速失败
 - 数据库连接启用 `PRAGMA foreign_keys = ON`
 
 ## [v0.1.5] - 2026-09-14
@@ -320,7 +309,7 @@
 
 ### 优化
 
-- Bark 推送新增 wxread 图标(走 jsdelivr CDN,国内网络可正常显示)
+- Bark 推送新增 PeraPera 图标(走 jsdelivr CDN,国内网络可正常显示)
 - 「挑战赛」更名为「阅读挑战」
 
 ### 修复
@@ -337,9 +326,9 @@
 
 ### 修复
 
-- 修复默认数据库路径(相对路径 `data/wxread.db`)无法启动的回归
+- 修复默认数据库路径(相对路径)无法启动的回归
 - 推送渠道:HTTP 非 2xx、响应非 JSON 不再误判为推送成功
-- 微信读书客户端:请求 70 秒超时防挂起;401 统一映射凭据过期触发续期;续期失败不再丢失已轮换的凭据
+- 上游客户端:请求 70 秒超时防挂起;401 统一映射凭据过期触发续期;续期失败不再丢失已轮换的凭据
 - 删除账号时连带清理其阅读配置
 
 ### 变更
@@ -353,7 +342,7 @@
 ### 新功能
 
 - 运行日志显示正在阅读的书名
-- 账号备注自动取自微信昵称,日志优先展示备注
+- 账号备注自动取自账号昵称,日志优先展示备注
 
 ### 打包
 
@@ -382,7 +371,7 @@
 
 首个公开发布版本。
 
-- 微信扫码登录与多账号管理,凭据存储于本地 SQLite(权限 0600),refreshToken 自动轮换
+- 扫码登录与多账号管理,凭据存储于本地 SQLite(权限 0600),凭据自动轮换
 - 阅读挑战:30 秒心跳模拟阅读上报,每日定时调度,支持暂停/停止/断点续跑
 - 账号详情同步(资料/会员卡/书架)与本地缓存
 - Web UI:暖纸色主题、深浅色自适应、运行日志页、推送渠道管理
@@ -390,31 +379,31 @@
 - 多平台二进制发布(linux/darwin/windows × amd64/arm64)、Docker 多架构镜像、Nix flake 开发环境
 - MIT 许可
 
-[v0.5.4]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.5.4
-[v0.5.3]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.5.3
-[v0.5.2]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.5.2
-[v0.5.1]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.5.1
-[v0.5.0]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.5.0
-[v0.4.6]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.6
-[v0.4.5]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.5
-[v0.4.4]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.4
-[v0.4.3]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.3
-[v0.4.2]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.2
-[v0.4.1]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.1
-[v0.4.0]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.4.0
-[v0.3.0]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.3.0
-[v0.2.1]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.2.1
-[v0.2.0]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.2.0
-[v0.1.12]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.12
-[v0.1.11]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.11
-[v0.1.10]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.10
-[v0.1.9]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.9
-[v0.1.8]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.8
-[v0.1.7]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.7
-[v0.1.6]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.6
-[v0.1.5]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.5
-[v0.1.4]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.4
-[v0.1.3]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.3
-[v0.1.2]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.2
-[v0.1.1]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.1
-[v0.1.0]: https://github.com/27Aaron/WeRead-Kit/releases/tag/v0.1.0
+[v0.5.4]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.4
+[v0.5.3]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.3
+[v0.5.2]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.2
+[v0.5.1]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.1
+[v0.5.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.0
+[v0.4.6]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.6
+[v0.4.5]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.5
+[v0.4.4]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.4
+[v0.4.3]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.3
+[v0.4.2]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.2
+[v0.4.1]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.1
+[v0.4.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.4.0
+[v0.3.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.3.0
+[v0.2.1]: https://github.com/27Aaron/PeraPera/releases/tag/v0.2.1
+[v0.2.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.2.0
+[v0.1.12]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.12
+[v0.1.11]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.11
+[v0.1.10]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.10
+[v0.1.9]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.9
+[v0.1.8]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.8
+[v0.1.7]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.7
+[v0.1.6]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.6
+[v0.1.5]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.5
+[v0.1.4]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.4
+[v0.1.3]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.3
+[v0.1.2]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.2
+[v0.1.1]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.1
+[v0.1.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.1.0
