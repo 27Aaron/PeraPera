@@ -1,7 +1,6 @@
 // Web reading-report protocol: POST /web/book/read.
 // The signing algorithm (sg/s) and appId generation replicate the service's web
-// frontend and are byte-for-byte aligned with the community reference
-// implementation; do not modify them.
+// frontend and match the reference implementation byte for byte.
 package upstream
 
 import (
@@ -12,28 +11,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// readSignatureKey is the fixed sg salt the web endpoint still accepts (verified
-// against the live service): responses commonly return {succ:1,synckey:...}
-// without a readerToken, in which case this is the fallback; a readerToken,
-// when present, takes precedence.
 const readSignatureKey = "3c5c8717f3daf09iop3423zafeqoi"
 
-// ReaderSession is one web reading session.
+var (
+	defaultWebAppID = getWebAppID(webUserAgent)
+	calcHashZero    = calcHash("0")
+)
+
 type ReaderSession struct {
 	Token string
-}
-
-func md5Hex(s string) string {
-	sum := md5.Sum([]byte(s))
-	return hex.EncodeToString(sum[:])
 }
 
 func sha256Hex(s string) string {
@@ -41,103 +33,176 @@ func sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// getWebAppID deterministically derives the web appId (wb...h...) from the
-// User-Agent; the same UA always yields the same appId, matching frontend behavior.
+// getWebAppID deterministically derives the web appId (wb...h...) from the User-Agent.
 func getWebAppID(ua string) string {
-	parts := strings.Split(ua, " ")
-	n := len(parts)
-	if n > 12 {
-		n = 12
+	var buf [40]byte
+	out := append(buf[:0], 'w', 'b')
+	// Count lengths of the first 12 space-separated tokens without allocating a slice.
+	for i, start, count := 0, 0, 0; count < 12; i++ {
+		if i == len(ua) || ua[i] == ' ' {
+			out = append(out, byte('0'+(i-start)%10))
+			count++
+			if i == len(ua) {
+				break
+			}
+			start = i + 1
+		}
 	}
-	rnd1 := ""
-	for _, p := range parts[:n] {
-		rnd1 += strconv.Itoa(len(p) % 10)
-	}
-	num := int64(0)
+	out = append(out, 'h')
+	var num int64
 	for _, ch := range ua {
 		num = (131*num + int64(ch)) & 0x7FFFFFFF
 	}
-	rnd2 := strconv.FormatInt(num, 10)
+	var numBuf [20]byte
+	rnd2 := strconv.AppendInt(numBuf[:0], num, 10)
 	if len(rnd2) > 16 {
 		rnd2 = rnd2[:16]
 	}
-	return "wb" + rnd1 + "h" + rnd2
+	out = append(out, rnd2...)
+	return string(out)
 }
 
-// calcHash is the frontend's obfuscated encoding for identifiers such as
-// bookId/chapterUid: MD5 head and tail plus hex chunks, either per decimal
-// segment (digits) or per character (non-digits).
+// calcHash computes the frontend's obfuscated encoding for bookId/chapterUid.
 func calcHash(value string) string {
-	dataMD5 := md5Hex(value)
-	result := dataMD5[:3]
-	isDigits := value != "" && strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) == -1
-	kind := "4"
-	var chunks []string
+	sum := md5.Sum([]byte(value))
+	var md5Buf [32]byte
+	hex.Encode(md5Buf[:], sum[:])
+
+	isDigits := len(value) > 0
+	for i := 0; i < len(value); i++ {
+		if value[i] < '0' || value[i] > '9' {
+			isDigits = false
+			break
+		}
+	}
+
+	var out [96]byte
+	b := append(out[:0], md5Buf[:3]...)
 	if isDigits {
-		kind = "3"
+		b = append(b, '3', '2')
+		b = append(b, md5Buf[30], md5Buf[31])
+		var chunkBuf [16]byte
 		for i := 0; i < len(value); i += 9 {
-			end := i + 9
-			if end > len(value) {
-				end = len(value)
+			if i > 0 {
+				b = append(b, 'g')
 			}
-			// ParseUint drops leading zeros, matching Python int().
-			n, err := strconv.ParseUint(value[i:end], 10, 64)
-			if err != nil {
-				n = 0
-			}
-			chunks = append(chunks, strconv.FormatUint(n, 16))
+			end := min(i+9, len(value))
+			n, _ := strconv.ParseUint(value[i:end], 10, 64)
+			chunk := strconv.AppendUint(chunkBuf[:0], n, 16)
+			b = appendHexLen2(b, len(chunk))
+			b = append(b, chunk...)
 		}
 	} else {
-		var sb strings.Builder
+		b = append(b, '4', '2')
+		b = append(b, md5Buf[30], md5Buf[31])
+		var hexChars []byte
 		for _, r := range value {
-			sb.WriteString(strconv.FormatInt(int64(r), 16))
+			hexChars = strconv.AppendInt(hexChars, int64(r), 16)
 		}
-		chunks = append(chunks, sb.String())
+		b = appendHexLen2(b, len(hexChars))
+		b = append(b, hexChars...)
 	}
-	result += kind + "2" + dataMD5[len(dataMD5)-2:]
-	for i, chunk := range chunks {
-		length := strconv.FormatInt(int64(len(chunk)), 16)
-		if len(length) < 2 {
-			length = "0" + length
-		}
-		result += length + chunk
-		if i < len(chunks)-1 {
-			result += "g"
-		}
+	if len(b) < 20 {
+		b = append(b, md5Buf[:20-len(b)]...)
 	}
-	if len(result) < 20 {
-		result += dataMD5[:20-len(result)]
-	}
-	return result + md5Hex(result)[:3]
+	sum2 := md5.Sum(b)
+	var tail [32]byte
+	hex.Encode(tail[:], sum2[:])
+	b = append(b, tail[:3]...)
+	return string(b)
 }
 
-// signPayload computes the parameter signature s: an SDBM variant hash over all
-// key-sorted, URL-encoded parameters.
+func appendHexLen2(dst []byte, n int) []byte {
+	var tmp [16]byte
+	h := strconv.AppendInt(tmp[:0], int64(n), 16)
+	if len(h) < 2 {
+		dst = append(dst, '0')
+	}
+	return append(dst, h...)
+}
+
+// signPayload computes the SDBM-variant parameter signature s over key-sorted, URL-encoded params.
 func signPayload(payload map[string]any) string {
 	keys := make([]string, 0, len(payload))
 	for k := range payload {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		// Matches Python quote(s, safe=''): spaces become %20, not +.
-		escaped := strings.ReplaceAll(url.QueryEscape(fmt.Sprint(payload[k])), "+", "%20")
-		parts = append(parts, k+"="+escaped)
+
+	var buf [512]byte
+	raw := buf[:0]
+	for i, k := range keys {
+		if i > 0 {
+			raw = append(raw, '&')
+		}
+		raw = append(raw, k...)
+		raw = append(raw, '=')
+		raw = appendValueEscaped(raw, payload[k])
 	}
-	raw := strings.Join(parts, "&")
-	runes := []rune(raw)
+	// Keys and percent-encoded values are pure ASCII when keys are ASCII; fall back to runes only if needed.
+	ascii := true
+	for _, b := range raw {
+		if b >= 0x80 {
+			ascii = false
+			break
+		}
+	}
 	n1, n2 := int64(0x15051505), int64(0x15051505)
-	for i := len(runes) - 1; i > 0; i -= 2 {
-		n1 = (n1 ^ (int64(runes[i]) << ((len(runes) - i) % 30))) & 0x7FFFFFFF
-		n2 = (n2 ^ (int64(runes[i-1]) << (i % 30))) & 0x7FFFFFFF
+	if ascii {
+		n := len(raw)
+		for i := n - 1; i > 0; i -= 2 {
+			n1 = (n1 ^ (int64(raw[i]) << ((n - i) % 30))) & 0x7FFFFFFF
+			n2 = (n2 ^ (int64(raw[i-1]) << (i % 30))) & 0x7FFFFFFF
+		}
+	} else {
+		runes := []rune(string(raw))
+		n := len(runes)
+		for i := n - 1; i > 0; i -= 2 {
+			n1 = (n1 ^ (int64(runes[i]) << ((n - i) % 30))) & 0x7FFFFFFF
+			n2 = (n2 ^ (int64(runes[i-1]) << (i % 30))) & 0x7FFFFFFF
+		}
 	}
 	return strconv.FormatInt(n1+n2, 16)
 }
 
+func appendValueEscaped(dst []byte, v any) []byte {
+	switch x := v.(type) {
+	case int:
+		return strconv.AppendInt(dst, int64(x), 10)
+	case int64:
+		return strconv.AppendInt(dst, x, 10)
+	case string:
+		return appendQuote(dst, x)
+	default:
+		return appendQuote(dst, fmt.Sprint(v))
+	}
+}
+
+// appendQuote matches strings.ReplaceAll(url.QueryEscape(s), "+", "%20") with zero extra allocations.
+func appendQuote(dst []byte, s string) []byte {
+	const upperhex = "0123456789ABCDEF"
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == '~' {
+			// Match Go's url.QueryEscape: '-' '_' '.' '~' are unreserved except '~' is escaped by QueryEscape.
+			if c != '~' {
+				dst = append(dst, c)
+				continue
+			}
+		}
+		if c == ' ' {
+			dst = append(dst, '%', '2', '0')
+			continue
+		}
+		dst = append(dst, '%', upperhex[c>>4], upperhex[c&0x0f])
+	}
+	return dst
+}
+
 func readPayload(bookID string, chapterUID, offset, percent int) map[string]any {
 	return map[string]any{
-		"appId": getWebAppID(webUserAgent),
+		"appId": defaultWebAppID,
 		"b":     calcHash(bookID),
 		"c":     calcHash(strconv.Itoa(chapterUID)),
 		"ci":    chapterUID,
@@ -145,36 +210,37 @@ func readPayload(bookID string, chapterUID, offset, percent int) map[string]any 
 		"ct":    time.Now().Unix(),
 		"dy":    0,
 		"fm":    "epub",
-		"pc":    calcHash("0"),
+		"pc":    calcHashZero,
 		"pr":    percent,
-		"ps":    calcHash("0"),
+		"ps":    calcHashZero,
 		"sm":    "",
 	}
+}
+
+func jsonTruthy(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s == "1" || s == `"1"` || s == "true"
+}
+
+func jsonHasSyncKey(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "0" && s != `""` && s != "false"
 }
 
 // readInit establishes a web reading session and obtains a readerToken.
 func (c *Client) readInit(ctx context.Context, cookie, bookID string, chapterUID, offset, percent int) (*ReaderSession, error) {
 	payload := readPayload(bookID, chapterUID, offset, percent)
 	payload["s"] = signPayload(payload)
-	body, err := json.Marshal(payload)
+	data, err := c.webPostJSON(ctx, "/web/book/read", cookie, payload, "阅读会话初始化失败")
 	if err != nil {
 		return nil, err
 	}
-	data, status, err := c.do(ctx, http.MethodPost, webBaseURL+"/web/book/read", map[string]string{
-		"User-Agent": webUserAgent, "cookie": cookie, "content-type": "application/json; charset=UTF-8",
-	}, body)
-	if err != nil {
-		return nil, fmt.Errorf("阅读会话初始化失败: %w", err)
-	}
-	if status == http.StatusUnauthorized {
-		return nil, ErrSessionExpired
-	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("阅读会话初始化失败: HTTP %d", status)
-	}
 	var resp struct {
-		ReaderToken string `json:"readerToken"`
-		Token       string `json:"token"`
+		errEnvelope
+		ReaderToken string          `json:"readerToken"`
+		Token       string          `json:"token"`
+		Succ        json.RawMessage `json:"succ"`
+		Synckey     json.RawMessage `json:"synckey"`
 		Data        struct {
 			ReaderToken string `json:"readerToken"`
 			Token       string `json:"token"`
@@ -194,14 +260,10 @@ func (c *Client) readInit(ctx context.Context, cookie, bookID string, chapterUID
 		token = resp.Data.Token
 	}
 	if token == "" {
-		if err := checkBusinessCode(data); err != nil {
+		if err := resp.errEnvelope.check(); err != nil {
 			return nil, err
 		}
-		var okResp struct {
-			Succ    json.RawMessage `json:"succ"`
-			Synckey json.RawMessage `json:"synckey"`
-		}
-		if err := json.Unmarshal(data, &okResp); err != nil || (len(okResp.Succ) == 0 && len(okResp.Synckey) == 0) {
+		if !jsonTruthy(resp.Succ) && !jsonHasSyncKey(resp.Synckey) {
 			return nil, errors.New("阅读会话响应缺少 readerToken")
 		}
 		token = readSignatureKey
@@ -209,87 +271,52 @@ func (c *Client) readInit(ctx context.Context, cookie, bookID string, chapterUID
 	return &ReaderSession{Token: token}, nil
 }
 
-// readHeartbeat sends one reading heartbeat (rt seconds) and reports whether the
-// server counted it (a synckey is present).
+// readHeartbeat sends one reading heartbeat (rt seconds) and reports whether the server credited it.
 func (c *Client) readHeartbeat(ctx context.Context, cookie string, session *ReaderSession, bookID string, chapterUID, offset, percent, rt int) (bool, error) {
 	if session == nil || session.Token == "" {
 		return false, errors.New("阅读会话未初始化")
 	}
+	ts := time.Now().UnixMilli()
+	rn := randIntn(1000)
+	var sgBuf [96]byte
+	sgIn := strconv.AppendInt(sgBuf[:0], ts, 10)
+	sgIn = strconv.AppendInt(sgIn, int64(rn), 10)
+	sgIn = append(sgIn, session.Token...)
+	sgSum := sha256.Sum256(sgIn)
+
 	payload := readPayload(bookID, chapterUID, offset, percent)
 	payload["rt"] = rt
-	payload["ts"] = time.Now().UnixMilli()
-	payload["rn"] = randIntn(1000)
-	payload["sg"] = sha256Hex(fmt.Sprintf("%d%d%s", payload["ts"], payload["rn"], session.Token))
+	payload["ts"] = ts
+	payload["rn"] = rn
+	payload["sg"] = hex.EncodeToString(sgSum[:])
 	payload["s"] = signPayload(payload)
 
-	body, err := json.Marshal(payload)
+	data, err := c.webPostJSON(ctx, "/web/book/read", cookie, payload, "阅读上报失败")
 	if err != nil {
 		return false, err
 	}
-	data, status, err := c.do(ctx, http.MethodPost, webBaseURL+"/web/book/read", map[string]string{
-		"User-Agent":   webUserAgent,
-		"cookie":       cookie,
-		"content-type": "application/json; charset=UTF-8",
-	}, body)
-	if err != nil {
-		return false, fmt.Errorf("阅读上报失败: %w", err)
+	var resp struct {
+		errEnvelope
+		Succ    json.RawMessage `json:"succ"`
+		Synckey json.RawMessage `json:"synckey"`
 	}
-	if status == http.StatusUnauthorized {
-		return false, ErrSessionExpired
-	}
-	if status != http.StatusOK {
-		return false, fmt.Errorf("阅读上报失败: HTTP %d", status)
-	}
-	var resp map[string]json.RawMessage
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return false, fmt.Errorf("阅读上报响应不是 JSON: %w", err)
 	}
-	// Matching the reference implementation: only a synckey means this interval
-	// was credited.
-	_, hasSucc := resp["succ"]
-	_, hasSyncKey := resp["synckey"]
-	if !hasSucc && !hasSyncKey {
-		// Most likely an expired session; let the caller renew and retry.
-		var envelope struct {
-			ErrCode json.Number `json:"errCode"`
-			ErrMsg  string      `json:"errMsg"`
-		}
-		_ = json.Unmarshal(data, &envelope)
-		if envelope.ErrCode.String() == "-2012" {
-			return false, ErrSessionExpired
-		}
+	if err := resp.errEnvelope.check(); err != nil {
+		return false, err
 	}
-	return hasSyncKey, nil
+	return jsonHasSyncKey(resp.Synckey), nil
 }
 
-// ChapterUIDs fetches a book's chapter UID list (web endpoint, used by reading
-// sessions to advance chapters).
+// ChapterUIDs fetches a book's chapter UID list (web endpoint).
 func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int, error) {
-	body, err := json.Marshal(map[string]any{"bookIds": []string{bookID}})
+	data, err := c.webPostJSON(ctx, "/web/book/chapterInfos", cookie, map[string]any{"bookIds": []string{bookID}}, "章节信息失败")
 	if err != nil {
-		return nil, err
-	}
-	data, status, err := c.do(ctx, http.MethodPost, webBaseURL+"/web/book/chapterInfos", map[string]string{
-		"User-Agent":   webUserAgent,
-		"cookie":       cookie,
-		"content-type": "application/json; charset=UTF-8",
-	}, body)
-	if err != nil {
-		return nil, err
-	}
-	if status == http.StatusUnauthorized {
-		return nil, ErrSessionExpired
-	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("章节信息失败: HTTP %d", status)
-	}
-	// The business-code check is mandatory: when the Cookie is dead but the
-	// gateway returns 200 with errCode -2012, skipping it silently degrades to
-	// "chapter 1 only" and downstream needs an extra round before recovery triggers.
-	if err := checkBusinessCode(data); err != nil {
 		return nil, err
 	}
 	var resp struct {
+		errEnvelope
 		Data []struct {
 			BookID  string `json:"bookId"`
 			Updated []struct {
@@ -298,6 +325,9 @@ func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int,
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, err
+	}
+	if err := resp.errEnvelope.check(); err != nil {
 		return nil, err
 	}
 	for _, item := range resp.Data {
@@ -313,7 +343,5 @@ func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int,
 			}
 		}
 	}
-	// Fall back to chapter 1 when the chapter list is unavailable: reading reports
-	// do not strictly require the chapter to exist.
 	return []int{1}, nil
 }

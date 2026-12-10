@@ -1,51 +1,31 @@
-// Reading sessions: pick a book from the shelf per configuration and advance
-// simulated reading with 30-second heartbeats. On heartbeat failure, renew
-// automatically (re-bridge the web session, then refresh mobile credentials if
-// needed) and continue.
+// Reading sessions: advance simulated reading with 30-second heartbeats and
+// two-level session recovery (web renewal/bridge, then mobile refresh + bridge).
 package upstream
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	farmHeartbeatSeconds    = 30 // interval and reported duration per heartbeat; the server credits 0.5 minutes
-	farmMaxConsecutiveFails = 3  // consecutive-failure limit; the session aborts beyond this
+	farmHeartbeatSeconds    = 30
+	farmMaxConsecutiveFails = 3
 )
 
-// FarmControl lets callers mark an in-progress reading session as stopped.
-// The zero value is unusable; create one with NewFarmControl. It is safe for
-// concurrent use. Actual exit is driven by canceling the session ctx; this type
-// only distinguishes a user stop from an abnormal interruption.
+// FarmControl distinguishes a user-initiated stop from an abnormal interruption.
 type FarmControl struct {
-	mu      sync.Mutex
-	stopped bool
+	stopped atomic.Bool
 }
 
-func NewFarmControl() *FarmControl {
-	return &FarmControl{}
-}
-
-// Stop marks the session as stopped by the user.
-func (fc *FarmControl) Stop() {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-	fc.stopped = true
-}
-
+func NewFarmControl() *FarmControl { return &FarmControl{} }
+func (fc *FarmControl) Stop()      { fc.stopped.Store(true) }
 func (fc *FarmControl) Stopped() bool {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-	return fc.stopped
+	return fc.stopped.Load()
 }
 
-// FarmResult summarizes one reading session.
-// Done is the number of successfully credited heartbeats (including the resume
-// offset); duration = Done * 0.5 minutes.
 type FarmResult struct {
 	BookID string
 	Done   int
@@ -55,15 +35,12 @@ type FarmResult struct {
 
 type FarmProgress func(heartbeats, total int, msg string)
 
-// FarmTask describes a reading session: which book, total heartbeats, and how
-// many are already done. Done > 0 means resume from the previous interruption point.
 type FarmTask struct {
 	BookID string
 	Done   int
 	Total  int
 }
 
-// PickBook picks a random book from the list (for the daily random-book use case).
 func PickBook(bookIDs []string) string {
 	if len(bookIDs) == 0 {
 		return ""
@@ -71,7 +48,6 @@ func PickBook(bookIDs []string) string {
 	return bookIDs[randIntn(len(bookIDs))]
 }
 
-// NewFarmTask creates a fresh task from a book list and a duration in minutes.
 func NewFarmTask(bookIDs []string, minutes int) FarmTask {
 	if minutes <= 0 {
 		minutes = 30
@@ -80,11 +56,6 @@ func NewFarmTask(bookIDs []string, minutes int) FarmTask {
 }
 
 // FarmSession runs one reading session for the given task.
-// If the Cookie expires mid-session it renews automatically (re-bridge, and
-// refresh mobile credentials when needed) and continues.
-// The returned next is the credential in use when the session ended; any
-// rotation was already persisted via OnRefresh at refresh time.
-// ctrl may be nil (e.g. in CLI use); when non-nil, callers can mark a stop.
 func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmTask, onProgress FarmProgress, ctrl *FarmControl) (*FarmResult, *Credentials, error) {
 	if task.BookID == "" {
 		return &FarmResult{Done: task.Done, Total: task.Total}, nil, errors.New("未选择要阅读的书籍")
@@ -100,25 +71,17 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 		return result, active, err
 	}
 
-	chapters, err := c.ChapterUIDs(ctx, cookie, result.BookID)
+	var chapters []int
+	cookie, active, err = c.withWebRecovery(ctx, cookie, active, true, func(ck string) error {
+		var cerr error
+		chapters, cerr = c.ChapterUIDs(ctx, ck, result.BookID)
+		return cerr
+	})
 	if err != nil {
-		cookie, active, err = c.renewSession(ctx, active, cookie)
-		if err == nil {
-			chapters, err = c.ChapterUIDs(ctx, cookie, result.BookID)
-		}
-		if errors.Is(err, ErrSessionExpired) {
-			// The first renewal level may only be a "bridge false success"; actually
-			// refresh credentials and bridge again, as explained in initReader.
-			cookie, active, err = c.refreshAndBridge(ctx, active)
-			if err == nil {
-				chapters, err = c.ChapterUIDs(ctx, cookie, result.BookID)
-			}
-		}
-		if err != nil {
-			result.Err = err.Error()
-			return result, active, err
-		}
+		result.Err = err.Error()
+		return result, active, err
 	}
+
 	chapterPos := randIntn(len(chapters))
 	chapterUID := chapters[chapterPos]
 	offset := randIntn(600)
@@ -128,10 +91,11 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 		result.Err = err.Error()
 		return result, active, err
 	}
-	consecutiveFails := 0
 
+	consecutiveFails := 0
+	needIntervalWait := false
 	for result.Done < task.Total {
-		if result.Done > task.Done {
+		if needIntervalWait {
 			if err := sleepCtx(ctx, farmHeartbeatSeconds*time.Second); err != nil {
 				result.Err = "已取消"
 				return result, active, nil
@@ -139,8 +103,7 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 		}
 		var hasSync bool
 		hasSync, cookie, active, reader, err = c.readWithRecovery(ctx, cookie, active, reader, result.BookID, chapterUID, offset, percent)
-		counted := err == nil && hasSync
-		if !counted {
+		if err != nil || !hasSync {
 			if ctx.Err() != nil {
 				result.Err = "已取消"
 				return result, active, nil
@@ -154,25 +117,21 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 				result.Err = fmt.Sprintf("连续 %d 次上报失败,中止: %s", consecutiveFails, reason)
 				return result, active, nil
 			}
-			if sleepErr := sleepCtx(ctx, 5*time.Second); sleepErr != nil {
+			needIntervalWait = false
+			if sleepCtx(ctx, 5*time.Second) != nil {
 				result.Err = "已取消"
 				return result, active, nil
 			}
 			continue
 		}
 		consecutiveFails = 0
+		needIntervalWait = true
 		result.Done++
 		if onProgress != nil {
 			onProgress(result.Done, task.Total, fmt.Sprintf("已阅读 %.1f 分钟", float64(result.Done)*0.5))
 		}
-
-		// Advance the reading position: move the offset within the chapter; past
-		// the chapter length, turn to the next chapter.
 		offset += 200 + randIntn(400)
-		percent = offset / 18
-		if percent > 99 {
-			percent = 99
-		}
+		percent = min(offset/18, 99)
 		if offset > 1800 {
 			chapterPos = (chapterPos + 1) % len(chapters)
 			chapterUID = chapters[chapterPos]
@@ -183,84 +142,118 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 	return result, active, nil
 }
 
-// readWithRecovery centralizes session recovery for reading heartbeats so the
-// various failure paths behave consistently.
-func (c *Client) readWithRecovery(ctx context.Context, cookie string, active *Credentials, reader *ReaderSession, bookID string, chapterUID, offset, percent int) (bool, string, *Credentials, *ReaderSession, error) {
-	read := func() (bool, error) {
-		return c.readHeartbeat(ctx, cookie, reader, bookID, chapterUID, offset, percent, farmHeartbeatSeconds)
+// withWebRecovery executes op and, on failure, runs two-level recovery:
+// (1) renewSession (web renewal or re-bridge), and if still ErrSessionExpired,
+// (2) refreshAndBridge (mobile token refresh + fresh bridge).
+// When recoverAnyErr is false, recovery triggers only on ErrSessionExpired.
+func (c *Client) withWebRecovery(ctx context.Context, cookie string, active *Credentials, recoverAnyErr bool, op func(cookie string) error) (string, *Credentials, error) {
+	err := op(cookie)
+	if err == nil || ctx.Err() != nil {
+		return cookie, active, err
 	}
-	hasSync, err := read()
-	recover := func() {
-		cookie, active, err = c.renewSession(ctx, active, cookie)
+	if !recoverAnyErr && !errors.Is(err, ErrSessionExpired) {
+		return cookie, active, err
+	}
+	cookie, active, err = c.renewSession(ctx, active, cookie)
+	if err == nil {
+		err = op(cookie)
+	}
+	if errors.Is(err, ErrSessionExpired) && ctx.Err() == nil {
+		cookie, active, err = c.refreshAndBridge(ctx, active)
 		if err == nil {
-			reader, err = c.readInit(ctx, cookie, bookID, chapterUID, offset, percent)
-			if err == nil {
-				hasSync, err = read()
-			}
-		}
-		if errors.Is(err, ErrSessionExpired) {
-			cookie, active, err = c.refreshAndBridge(ctx, active)
-			if err == nil {
-				reader, err = c.readInit(ctx, cookie, bookID, chapterUID, offset, percent)
-				if err == nil {
-					hasSync, err = read()
-				}
-			}
+			err = op(cookie)
 		}
 	}
-	if errors.Is(err, ErrSessionExpired) {
-		recover()
+	return cookie, active, err
+}
+
+func (c *Client) initReader(ctx context.Context, cookie string, active *Credentials, bookID string, chapterUID, offset, percent int) (string, *Credentials, *ReaderSession, error) {
+	var reader *ReaderSession
+	cookie, active, err := c.withWebRecovery(ctx, cookie, active, false, func(ck string) error {
+		r, rerr := c.readInit(ctx, ck, bookID, chapterUID, offset, percent)
+		if rerr == nil {
+			reader = r
+		}
+		return rerr
+	})
+	return cookie, active, reader, err
+}
+
+func (c *Client) readWithRecovery(ctx context.Context, cookie string, active *Credentials, reader *ReaderSession, bookID string, chapterUID, offset, percent int) (bool, string, *Credentials, *ReaderSession, error) {
+	// If a previous recovery failed during readInit, re-initialize reader before sending heartbeat.
+	if reader == nil {
+		var err error
+		cookie, active, reader, err = c.initReader(ctx, cookie, active, bookID, chapterUID, offset, percent)
+		if err != nil {
+			return false, cookie, active, nil, err
+		}
 	}
-	if err == nil && !hasSync {
+	read := func(ck string, r *ReaderSession) (bool, error) {
+		return c.readHeartbeat(ctx, ck, r, bookID, chapterUID, offset, percent, farmHeartbeatSeconds)
+	}
+	recovered := false
+	recover := func() (bool, error) {
+		recovered = true
+		tryWith := func(ck string) (bool, error) {
+			nextReader, ierr := c.readInit(ctx, ck, bookID, chapterUID, offset, percent)
+			if ierr != nil {
+				return false, ierr
+			}
+			reader = nextReader
+			return read(ck, reader)
+		}
+		var hasSync bool
+		var rerr error
+		cookie, active, rerr = c.renewSession(ctx, active, cookie)
+		if rerr == nil {
+			hasSync, rerr = tryWith(cookie)
+		}
+		if errors.Is(rerr, ErrSessionExpired) && ctx.Err() == nil {
+			cookie, active, rerr = c.refreshAndBridge(ctx, active)
+			if rerr == nil {
+				hasSync, rerr = tryWith(cookie)
+			}
+		}
+		return hasSync, rerr
+	}
+
+	hasSync, err := read(cookie, reader)
+	if errors.Is(err, ErrSessionExpired) && ctx.Err() == nil {
+		hasSync, err = recover()
+	}
+	if err == nil && !hasSync && ctx.Err() == nil {
 		if _, cerr := c.ChapterUIDs(ctx, cookie, bookID); cerr == nil {
-			hasSync, err = read()
+			hasSync, err = read(cookie, reader)
 		}
 	}
-	if err == nil && !hasSync {
-		recover()
+	if err == nil && !hasSync && !recovered && ctx.Err() == nil {
+		hasSync, err = recover()
 	}
 	return hasSync, cookie, active, reader, err
 }
 
-// webSession obtains a web session Cookie; if the mobile credentials are
-// expired, it refreshes first and then bridges. The returned active credential
-// corresponds to the Cookie (for later renewal) and is the input itself when no
-// rotation occurred.
 func (c *Client) webSession(ctx context.Context, creds *Credentials) (string, *Credentials, error) {
 	cookie, err := c.WebCookie(ctx, creds)
 	if err == nil {
-		// Must return non-nil credentials: mid-session renewal needs them to re-bridge.
 		return cookie, creds, nil
 	}
-	if !errors.Is(err, ErrSessionExpired) {
-		// A failed bridge does not necessarily mean expired credentials, so try
-		// the refresh path once too.
-		next, rerr := c.Refresh(ctx, creds)
-		if rerr != nil {
-			// A failed renewal may be the terminal "rescan required" state; expose
-			// it together with the transient bridge error, since reporting only the
-			// latter would mislead troubleshooting.
-			return "", creds, fmt.Errorf("桥接网页会话失败: %w;续期亦失败: %v", err, rerr)
-		}
-		cookie, err = c.WebCookie(ctx, next)
-		if err != nil {
-			return "", next, fmt.Errorf("桥接网页会话失败: %w", err)
-		}
-		return cookie, next, nil
+	if ctx.Err() != nil {
+		return "", creds, err
+	}
+	if errors.Is(err, ErrSessionExpired) {
+		return c.refreshAndBridge(ctx, creds)
 	}
 	next, rerr := c.Refresh(ctx, creds)
 	if rerr != nil {
-		return "", creds, fmt.Errorf("凭据过期且续期失败: %w", rerr)
+		return "", creds, fmt.Errorf("桥接网页会话失败: %w;续期亦失败: %v", err, rerr)
 	}
 	cookie, err = c.WebCookie(ctx, next)
 	if err != nil {
-		return "", next, fmt.Errorf("续期后桥接仍失败: %w", err)
+		return "", next, fmt.Errorf("桥接网页会话失败: %w", err)
 	}
 	return cookie, next, nil
 }
 
-// renewSession handles a session dying mid-heartbeat: re-bridge, and if that
-// fails, refresh mobile credentials and bridge again.
 func (c *Client) renewSession(ctx context.Context, active *Credentials, cookie string) (string, *Credentials, error) {
 	if cookie != "" {
 		if renewed, err := c.RenewWebCookie(ctx, cookie); err == nil {
@@ -270,9 +263,6 @@ func (c *Client) renewSession(ctx context.Context, active *Credentials, cookie s
 	return c.webSession(ctx, active)
 }
 
-// refreshAndBridge refreshes mobile credentials and immediately establishes a
-// web session with them. Used when the bridge endpoint itself succeeds but
-// later authenticated requests reject the resulting Cookie.
 func (c *Client) refreshAndBridge(ctx context.Context, active *Credentials) (string, *Credentials, error) {
 	next, err := c.Refresh(ctx, active)
 	if err != nil {
@@ -283,36 +273,4 @@ func (c *Client) refreshAndBridge(ctx context.Context, active *Credentials) (str
 		return "", next, fmt.Errorf("续期后桥接仍失败: %w", err)
 	}
 	return cookie, next, nil
-}
-
-// initReader establishes a reading session; on failure it recovers in two levels
-// (renew the existing Cookie, then refresh mobile credentials and re-bridge).
-// The returned credentials may have been rotated, so callers must keep using them.
-//
-// The second level is needed because the bridge endpoint
-// /web/login/session/init also returns success and issues correctly formatted
-// Cookies for expired mobile credentials (observed against the live service);
-// the first level, renewSession, only obtains a dead Cookie that later
-// authentication always rejects. The heartbeat path is covered by
-// readWithRecovery; the startup path previously had only the first level and
-// ended immediately with "session expired" when credentials happened to be
-// invalid at startup (failure within seconds, without rotating credentials).
-func (c *Client) initReader(ctx context.Context, cookie string, active *Credentials, bookID string, chapterUID, offset, percent int) (string, *Credentials, *ReaderSession, error) {
-	reader, err := c.readInit(ctx, cookie, bookID, chapterUID, offset, percent)
-	if err == nil || !errors.Is(err, ErrSessionExpired) {
-		return cookie, active, reader, err
-	}
-	cookie, active, err = c.renewSession(ctx, active, cookie)
-	if err == nil {
-		if reader, err = c.readInit(ctx, cookie, bookID, chapterUID, offset, percent); err == nil {
-			return cookie, active, reader, nil
-		}
-	}
-	if errors.Is(err, ErrSessionExpired) {
-		cookie, active, err = c.refreshAndBridge(ctx, active)
-		if err == nil {
-			reader, err = c.readInit(ctx, cookie, bookID, chapterUID, offset, percent)
-		}
-	}
-	return cookie, active, reader, err
 }

@@ -1,14 +1,10 @@
-// Web API bridging: exchange mobile credentials (vid/accessToken/refreshToken)
-// for a web session Cookie, then call web-only endpoints (user info, membership
-// card) with that Cookie.
+// Web API bridging: exchange mobile credentials for a web session Cookie and call web endpoints.
 package upstream
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -20,8 +16,9 @@ const (
 	webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
-// RenewWebCookie renews an existing web session. On success it merges the
-// server's Set-Cookie headers, retaining any wr_vid/wr_rt that were not rotated.
+var webCookieURL, _ = url.Parse(webBaseURL + "/web/book/read")
+
+// RenewWebCookie renews an existing web session and merges rotated Set-Cookie headers.
 func (c *Client) RenewWebCookie(ctx context.Context, cookie string) (string, error) {
 	if cookie == "" {
 		return "", fmt.Errorf("网页 Cookie 为空")
@@ -30,71 +27,73 @@ func (c *Client) RenewWebCookie(ctx context.Context, cookie string) (string, err
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webBaseURL+"/web/login/renewal", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("content-type", "application/json; charset=UTF-8")
-	req.Header.Set("User-Agent", webUserAgent)
-	req.Header.Set("Origin", webBaseURL)
-	req.Header.Set("Referer", webBaseURL+"/")
-	req.Header.Set("Cookie", cookie)
-	resp, err := c.HTTP.Do(req)
+	data, status, cookies, err := c.doRaw(ctx, http.MethodPost, webBaseURL+"/web/login/renewal", map[string]string{
+		"User-Agent": webUserAgent,
+		"Origin":     webBaseURL,
+		"Referer":    webBaseURL + "/",
+		"Cookie":     cookie,
+	}, body)
 	if err != nil {
 		return "", fmt.Errorf("续期网页会话失败: %w", err)
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized {
 		return "", ErrSessionExpired
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("续期网页会话失败: HTTP %d", resp.StatusCode)
-	}
-	if err := checkBusinessCode(data); err != nil {
-		return "", err
+	if status != http.StatusOK {
+		return "", fmt.Errorf("续期网页会话失败: HTTP %d", status)
 	}
 	var result struct {
+		errEnvelope
 		Succ int `json:"succ"`
 	}
-	if err := json.Unmarshal(data, &result); err != nil || result.Succ != 1 {
+	if err := json.Unmarshal(data, &result); err != nil {
 		return "", fmt.Errorf("续期网页会话未成功")
 	}
-	merged := mergeWebCookies(cookie, resp.Cookies())
-	request := &http.Request{Header: http.Header{"Cookie": []string{merged}}}
-	if _, err := request.Cookie("wr_skey"); err != nil {
+	if err := result.errEnvelope.check(); err != nil {
+		return "", err
+	}
+	if result.Succ != 1 {
+		return "", fmt.Errorf("续期网页会话未成功")
+	}
+	merged := mergeWebCookies(cookie, cookies)
+	if !hasCookieValue(merged, "wr_skey") {
 		return "", ErrSessionExpired
 	}
 	return merged, nil
 }
 
-func mergeWebCookies(cookie string, updates []*http.Cookie) string {
-	// Each merge uses its own jar, so accounts never share Cookies. Normalizing
-	// the Domain avoids host-only and domain Cookies coexisting under the same
-	// name; the jar handles Path, Secure, and expiry deletion.
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(webBaseURL + "/web/book/read")
+func hasCookieValue(cookie, name string) bool {
 	req := &http.Request{Header: http.Header{"Cookie": []string{cookie}}}
-	for _, ck := range req.Cookies() {
-		ck.Domain = u.Hostname()
-		ck.Path = "/"
-		jar.SetCookies(u, []*http.Cookie{ck})
+	ck, err := req.Cookie(name)
+	return err == nil && ck.Value != ""
+}
+
+func mergeWebCookies(cookie string, updates []*http.Cookie) string {
+	// Each merge uses an isolated jar so accounts never share Cookies; normalizing Domain and
+	// Path ensures deletion cookies (MaxAge<0 / past Expires) reliably remove existing entries.
+	jar, _ := cookiejar.New(nil)
+	u := webCookieURL
+	if cookie != "" {
+		req := &http.Request{Header: http.Header{"Cookie": []string{cookie}}}
+		for _, ck := range req.Cookies() {
+			ck.Domain = u.Hostname()
+			ck.Path = "/"
+			jar.SetCookies(u, []*http.Cookie{ck})
+		}
 	}
 	for _, ck := range updates {
 		if ck == nil || (ck.Name != "wr_vid" && ck.Name != "wr_skey" && ck.Name != "wr_rt") {
 			continue
 		}
-		if ck.Domain != "" && strings.TrimPrefix(ck.Domain, ".") != u.Hostname() {
+		if ck.Domain != "" && !strings.EqualFold(strings.TrimPrefix(ck.Domain, "."), u.Hostname()) {
 			continue
 		}
-		copy := *ck
-		copy.Domain = u.Hostname()
-		jar.SetCookies(u, []*http.Cookie{&copy})
+		cp := *ck
+		cp.Domain = u.Hostname()
+		cp.Path = "/"
+		jar.SetCookies(u, []*http.Cookie{&cp})
 	}
-	values := map[string]string{}
+	values := make(map[string]string, 3)
 	for _, ck := range jar.Cookies(u) {
 		if _, ok := values[ck.Name]; !ok {
 			values[ck.Name] = ck.Value
@@ -109,9 +108,7 @@ func mergeWebCookies(cookie string, updates []*http.Cookie) string {
 	return strings.Join(out, "; ")
 }
 
-// WebCookie exchanges mobile credentials at /web/login/session/init for a web
-// session. The server sends wr_vid / wr_skey / wr_rt via set-cookie, which are
-// joined into a Cookie string and returned.
+// WebCookie exchanges mobile credentials at /web/login/session/init for a web session Cookie.
 func (c *Client) WebCookie(ctx context.Context, creds *Credentials) (string, error) {
 	if creds == nil || creds.AccessToken == "" || creds.RefreshToken == "" {
 		return "", fmt.Errorf("凭据不完整,无法桥接网页会话")
@@ -125,74 +122,35 @@ func (c *Client) WebCookie(ctx context.Context, creds *Credentials) (string, err
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webBaseURL+"/web/login/session/init", bytes.NewReader(payload))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("content-type", "application/json; charset=UTF-8")
-	req.Header.Set("User-Agent", webUserAgent)
-	resp, err := c.HTTP.Do(req)
+	body, status, cookies, err := c.doRaw(ctx, http.MethodPost, webBaseURL+"/web/login/session/init",
+		map[string]string{"User-Agent": webUserAgent}, payload)
 	if err != nil {
 		return "", fmt.Errorf("桥接网页会话失败: %w", err)
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized {
 		return "", ErrSessionExpired
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("桥接网页会话失败: HTTP %d", resp.StatusCode)
+	if status != http.StatusOK {
+		return "", fmt.Errorf("桥接网页会话失败: HTTP %d", status)
 	}
-
-	// The most common bridge failure is expired mobile credentials (-2012); let
-	// the caller renew and retry.
-	var envelope struct {
-		ErrCode json.Number `json:"errCode"`
-		ErrMsg  string      `json:"errMsg"`
-	}
-	_ = json.Unmarshal(body, &envelope)
-	if envelope.ErrCode.String() == "-2012" {
+	env, _ := parseErrEnvelope(body)
+	if env.codeString() == "-2012" {
 		return "", ErrSessionExpired
 	}
-
-	values := map[string]string{}
-	for _, ck := range resp.Cookies() {
-		switch ck.Name {
-		case "wr_vid", "wr_skey", "wr_rt":
-			values[ck.Name] = ck.Value
-		}
-	}
-	if values["wr_skey"] == "" {
+	cookie := mergeWebCookies("", cookies)
+	if !hasCookieValue(cookie, "wr_skey") {
 		return "", fmt.Errorf("桥接网页会话失败: 服务端未下发 wr_skey (HTTP %d errCode=%s errMsg=%q)",
-			resp.StatusCode, envelope.ErrCode.String(), envelope.ErrMsg)
-	}
-	cookie := ""
-	for _, name := range []string{"wr_vid", "wr_skey", "wr_rt"} {
-		if v, ok := values[name]; ok {
-			if cookie != "" {
-				cookie += "; "
-			}
-			cookie += name + "=" + v
-		}
+			status, env.codeString(), env.ErrMsg)
 	}
 	return cookie, nil
 }
 
-// WebUserInfo queries user info (web endpoint).
 func (c *Client) WebUserInfo(ctx context.Context, cookie, vid string) (json.RawMessage, error) {
-	q := url.Values{}
-	q.Set("userVid", vid)
-	return c.webGet(ctx, "/web/user", q, cookie)
+	return c.webGet(ctx, "/web/user", url.Values{"userVid": {vid}}, cookie)
 }
 
-// WebMemberCard queries membership card info (web endpoint).
 func (c *Client) WebMemberCard(ctx context.Context, cookie string) (json.RawMessage, error) {
-	q := url.Values{}
-	q.Set("pf", "ios")
-	return c.webGet(ctx, "/web/pay/memberCardSummary", q, cookie)
+	return c.webGet(ctx, "/web/pay/memberCardSummary", url.Values{"pf": {"ios"}}, cookie)
 }
 
 func (c *Client) webGet(ctx context.Context, path string, query url.Values, cookie string) (json.RawMessage, error) {
@@ -200,14 +158,7 @@ func (c *Client) webGet(ctx context.Context, path string, query url.Values, cook
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	return c.webCall(ctx, http.MethodGet, u, nil, cookie)
-}
-
-func (c *Client) webCall(ctx context.Context, method, u string, body []byte, cookie string) (json.RawMessage, error) {
-	data, status, err := c.do(ctx, method, u, map[string]string{
-		"User-Agent": webUserAgent,
-		"cookie":     cookie,
-	}, body)
+	data, status, err := c.do(ctx, http.MethodGet, u, map[string]string{"User-Agent": webUserAgent, "cookie": cookie}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("网页接口 %s 失败: %w", u, err)
 	}
@@ -221,4 +172,25 @@ func (c *Client) webCall(ctx context.Context, method, u string, body []byte, coo
 		return nil, err
 	}
 	return json.RawMessage(data), nil
+}
+
+func (c *Client) webPostJSON(ctx context.Context, path, cookie string, payload any, label string) ([]byte, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	data, status, err := c.do(ctx, http.MethodPost, webBaseURL+path, map[string]string{
+		"User-Agent": webUserAgent,
+		"cookie":     cookie,
+	}, body)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", label, err)
+	}
+	if status == http.StatusUnauthorized {
+		return nil, ErrSessionExpired
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("%s: HTTP %d", label, status)
+	}
+	return data, nil
 }
