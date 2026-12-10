@@ -51,39 +51,20 @@ func syncProfile(ctx context.Context, db *sql.DB, client *upstream.Client, c *st
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	creds := toUpstream(c)
-	bridge := func() (string, error) {
-		cookie, err := client.WebCookie(ctx, creds)
+	fetch := func(cr *upstream.Credentials) (json.RawMessage, error) {
+		cookie, err := client.WebCookie(ctx, cr)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		return cookie, nil
+		return client.WebUserInfo(ctx, cookie, c.Vid)
 	}
-	// Refreshes are persisted by client.OnRefresh; here we only switch to the new credentials.
-	refresh := func() error {
-		next, err := client.Refresh(ctx, creds)
-		if err != nil {
-			return err
-		}
-		creds = next
-		return nil
-	}
-	cookie, err := bridge()
+	raw, err := fetch(creds)
 	if errors.Is(err, upstream.ErrSessionExpired) {
-		if err = refresh(); err == nil {
-			cookie, err = bridge()
+		next, rerr := client.Refresh(ctx, creds)
+		if rerr != nil {
+			return rerr
 		}
-	}
-	if err != nil {
-		return err
-	}
-	raw, err := client.WebUserInfo(ctx, cookie, c.Vid)
-	if errors.Is(err, upstream.ErrSessionExpired) {
-		if err = refresh(); err == nil {
-			cookie, err = bridge()
-			if err == nil {
-				raw, err = client.WebUserInfo(ctx, cookie, c.Vid)
-			}
-		}
+		raw, err = fetch(next)
 	}
 	if err != nil {
 		return err
@@ -91,16 +72,9 @@ func syncProfile(ctx context.Context, db *sql.DB, client *upstream.Client, c *st
 	return saveProfile(db, c.Vid, raw)
 }
 
-// Profiles for existing accounts are filled in by a separate flow; loading the account
-// list does not wait on the upstream API.
 func (s *Server) handleSyncProfile(w http.ResponseWriter, r *http.Request) {
-	c, err := store.Load(s.db, r.PathValue("vid"))
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, err)
-		return
-	}
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+	c := s.loadAccount(w, r.PathValue("vid"))
+	if c == nil {
 		return
 	}
 	if c.ProfileUpdatedAt == 0 {
@@ -108,8 +82,8 @@ func (s *Server) handleSyncProfile(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
-		c, err = store.Load(s.db, c.Vid)
-		if err != nil {
+		var err error
+		if c, err = store.Load(s.db, c.Vid); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}

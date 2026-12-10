@@ -1,4 +1,4 @@
-// Reading challenge API layer: config read/write, run now, and the in-process daily scheduler.
+// Reading challenge API layer: config read/write, run now, and daily scheduler.
 package web
 
 import (
@@ -19,29 +19,31 @@ type readingConfigBody struct {
 	BookIDs    []string `json:"book_ids"`
 	Minutes    int      `json:"minutes"`
 	RunAt      string   `json:"run_at"`
-	SkipIfRead *bool    `json:"skip_if_read"` // when omitted, keep the stored value; if never stored, default to on
+	SkipIfRead *bool    `json:"skip_if_read"`
 }
 
-// readingSkipIfReadKey is the perapera_setting key prefix for the "skip if already read
-// today" switch, value "1"/"0"; when unset it counts as on (issue #134: only top up reading
-// on days it was missed).
-const readingSkipIfReadKey = "reading_skip_if_read:"
+const (
+	readingSkipIfReadKey    = "reading_skip_if_read:"
+	todayReadSkipMinSeconds = 60
+)
 
-// todayReadSkipMinSeconds is the "already read today" threshold, matching the service's
-// reading-day semantics (>=1 minute of reading counts as a day): under a minute counts as
-// unread and triggers a top-up, avoiding missed check-in days.
-const todayReadSkipMinSeconds = 60
+// readingConfigView includes skip_if_read alongside store.ReadingConfig so both /reading and
+// /details expose the exact persisted preference (fixing reset-to-true on Challenge load).
+func (s *Server) readingConfigView(cfg *store.ReadingConfig) map[string]any {
+	return map[string]any{
+		"vid": cfg.Vid, "enabled": cfg.Enabled, "book_ids": cfg.BookIDs,
+		"minutes": cfg.Minutes, "run_at": cfg.RunAt,
+		"skip_if_read":  s.readingSkipIfReadOn(cfg.Vid),
+		"last_run_date": cfg.LastRunDate, "last_run_at": cfg.LastRunAt, "last_status": cfg.LastStatus,
+		"run_book_id": cfg.RunBookID, "run_done": cfg.RunDone, "run_total": cfg.RunTotal,
+	}
+}
 
 func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	if _, err := store.Load(s.db, vid); errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, err)
-		return
-	} else if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+	if s.loadAccount(w, vid) == nil {
 		return
 	}
-
 	if r.Method == http.MethodPost {
 		var body readingConfigBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -56,12 +58,12 @@ func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, errors.New("阅读时长需在 1~480 分钟之间"))
 			return
 		}
-		seen := map[string]bool{}
-		ids := []string{}
+		seen := make(map[string]bool, len(body.BookIDs))
+		ids := make([]string, 0, len(body.BookIDs))
 		for _, id := range body.BookIDs {
 			id = strings.TrimSpace(id)
 			if id == "" || strings.ContainsAny(id, ",\r\n") {
-				writeErr(w, 400, errors.New("书籍 ID 无效"))
+				writeErr(w, http.StatusBadRequest, errors.New("书籍 ID 无效"))
 				return
 			}
 			if !seen[id] {
@@ -69,15 +71,8 @@ func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
 				seen[id] = true
 			}
 		}
-		body.BookIDs = ids
-		// An empty book list is allowed: leave it empty to "pick a random book from the shelf
-		// each day", resolved live at scheduling and session start.
 		if err := store.SaveReadingConfig(s.db, &store.ReadingConfig{
-			Vid:     vid,
-			Enabled: body.Enabled,
-			BookIDs: body.BookIDs,
-			Minutes: body.Minutes,
-			RunAt:   body.RunAt,
+			Vid: vid, Enabled: body.Enabled, BookIDs: ids, Minutes: body.Minutes, RunAt: body.RunAt,
 		}); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
@@ -99,28 +94,15 @@ func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	running := s.farmRunning(vid)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"vid": cfg.Vid, "enabled": cfg.Enabled, "book_ids": cfg.BookIDs,
-		"minutes": cfg.Minutes, "run_at": cfg.RunAt,
-		"skip_if_read":  s.readingSkipIfReadOn(vid),
-		"last_run_date": cfg.LastRunDate, "last_run_at": cfg.LastRunAt, "last_status": cfg.LastStatus,
-		"run_book_id": cfg.RunBookID, "run_done": cfg.RunDone, "run_total": cfg.RunTotal,
-		"running": running,
-	})
+	resp := s.readingConfigView(cfg)
+	resp["running"] = s.farmRunning(vid)
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) readingSkipIfReadOn(vid string) bool {
-	if v, err := store.GetSetting(s.db, readingSkipIfReadKey+vid); err == nil {
-		return v == "1"
-	}
-	return true
+	return s.boolSetting(readingSkipIfReadKey+vid, true)
 }
 
-// todayAlreadyRead returns the account's reading seconds for today (weekReadDaysDetail, the
-// same source the service uses). ok=false means the state cannot be determined (query failed
-// or detail missing): the caller treats it as unread (fail-open), since it is better to read
-// extra than to miss a day; the tool's job is to preserve the check-in streak.
 func (s *Server) todayAlreadyRead(ctx context.Context, vid string) (int, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -137,24 +119,10 @@ func (s *Server) todayAlreadyRead(ctx context.Context, vid string) (int, bool) {
 	return rw.TodayReadSeconds(time.Now())
 }
 
-// shelfBookIDs fetches the readable book IDs from the shelf for random selection when no book
-// list is configured. On session expiry it refreshes and retries once; rotated credentials
-// are persisted by client.OnRefresh. ShelfSync already filters out audiobook albums and other
-// entries without a bookId.
 func (s *Server) shelfBookIDs(ctx context.Context, vid string) ([]string, error) {
-	c, err := store.Load(s.db, vid)
-	if err != nil {
-		return nil, err
-	}
-	creds := toUpstream(c)
-	shelf, err := s.client.ShelfSync(ctx, creds)
-	if errors.Is(err, upstream.ErrSessionExpired) {
-		next, rerr := s.client.Refresh(ctx, creds)
-		if rerr != nil {
-			return nil, fmt.Errorf("会话已过期且续期失败: %w", rerr)
-		}
-		shelf, err = s.client.ShelfSync(ctx, next)
-	}
+	shelf, _, err := withCreds(s, ctx, vid, func(creds *upstream.Credentials) (*upstream.ShelfSync, error) {
+		return s.client.ShelfSync(ctx, creds)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -165,17 +133,9 @@ func (s *Server) shelfBookIDs(ctx context.Context, vid string) ([]string, error)
 	return ids, nil
 }
 
-// handleReadingRun starts one reading session immediately (asynchronously); run state is
-// written to the database and visible via the config endpoint the frontend polls.
 func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	c, err := store.Load(s.db, vid)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, err)
-		return
-	}
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+	if s.loadAccount(w, vid) == nil {
 		return
 	}
 	cfg, err := store.GetReadingConfig(s.db, vid)
@@ -183,11 +143,8 @@ func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	// If today has an unfinished session (stopped by mistake or interrupted), resume it;
-	// otherwise start a new one.
 	bookIDs := cfg.BookIDs
 	if len(bookIDs) == 0 {
-		// No book list selected: pick a random book from the shelf (fetched live so newly added books are eligible).
 		ids, err := s.shelfBookIDs(r.Context(), vid)
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, fmt.Errorf("书架获取失败: %w", err))
@@ -199,18 +156,23 @@ func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 		}
 		bookIDs = ids
 	}
+	// Reload credentials after shelfBookIDs so any rotation performed during shelf sync is used immediately.
+	c := s.loadAccount(w, vid)
+	if c == nil {
+		return
+	}
 	var task upstream.FarmTask
 	if bookID, done, total, ok := cfg.ResumeTask(); ok {
 		task = upstream.FarmTask{BookID: bookID, Done: done, Total: total}
 	} else {
 		task = upstream.NewFarmTask(bookIDs, cfg.Minutes)
 	}
-	if err := s.startFarm(vid, task, toUpstream(c)); err != nil {
+	if err := s.startFarmWithTitle(vid, task, toUpstream(c), bookTitleFromShelf(c.Shelf, task.BookID)); err != nil {
+		status := http.StatusInternalServerError
 		if errors.Is(err, errFarmAlreadyRunning) {
-			writeErr(w, http.StatusConflict, err)
-		} else {
-			writeErr(w, http.StatusInternalServerError, err)
+			status = http.StatusConflict
 		}
+		writeErr(w, status, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"started": true, "resumed": task.Done > 0})
@@ -231,26 +193,23 @@ func (s *Server) farmRunning(vid string) bool {
 }
 
 func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.Credentials) error {
+	return s.startFarmWithTitle(vid, task, creds, s.readingBookTitle(vid, task.BookID))
+}
+
+func (s *Server) startFarmWithTitle(vid string, task upstream.FarmTask, creds *upstream.Credentials, bookTitle string) error {
 	s.farmMu.Lock()
 	if _, running := s.farms[vid]; running || s.closing {
 		s.farmMu.Unlock()
 		return errFarmAlreadyRunning
 	}
 	ctrl := upstream.NewFarmControl()
-	// The session ctx and handle share one cancel: the "Stop" button calls it to terminate
-	// the whole session, including retry waits; each attempt computes its own timeout from
-	// the remaining progress inside the loop.
 	runCtx, runCancel := context.WithCancel(s.ctx)
 	s.farms[vid] = &farmSessionHandle{cancel: runCancel, ctrl: ctrl}
 	s.farmWG.Add(1)
 	s.farmMu.Unlock()
 
 	today := time.Now().Format("2006-01-02")
-	// Prefix the book title in logs and status text so the log page shows which book is
-	// being read at a glance.
-	book := "《" + s.readingBookTitle(vid, task.BookID) + "》"
-	// Mark the date first to prevent the scheduler from triggering again the same day;
-	// manual runs also count for the day.
+	book := "《" + bookTitle + "》"
 	if err := store.SaveReadingRunState(s.db, vid, today, book+"正在阅读…", &store.RunProgress{BookID: task.BookID, Done: task.Done, Total: task.Total}); err != nil {
 		s.farmMu.Lock()
 		delete(s.farms, vid)
@@ -259,39 +218,39 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 		s.farmWG.Done()
 		return fmt.Errorf("保存阅读任务状态失败: %w", err)
 	}
-	s.logf("info", "farm", vid, "%s阅读会话已启动,目标 %.1f 分钟%s",
-		book, float64(task.Total)*0.5, resumeNote(task.Done))
+	s.logf("info", "farm", vid, "%s阅读会话已启动,目标 %.1f 分钟%s", book, float64(task.Total)*0.5, resumeNote(task.Done))
 
 	go func() {
 		defer s.farmWG.Done()
-		defer func() {
+		released := false
+		releaseFarm := func() {
+			if released {
+				return
+			}
+			released = true
 			s.farmMu.Lock()
 			delete(s.farms, vid)
 			s.farmMu.Unlock()
 			runCancel()
-		}()
+		}
+		defer releaseFarm()
 
-		// Credentials rotated mid-session are persisted immediately by client.OnRefresh.
-		// Session failures (network etc.) retry automatically after 5 minutes, at most 2
-		// times, without sending push notifications during retries; an interruption
-		// (mid-session rejection by the service) may be a risk-control signal, so do not
-		// retry and keep progress for the user to handle.
 		const maxRetries = 2
-		var result *upstream.FarmResult
-		var err error
-		retries := 0
-		heartbeats := 0
-		attemptCreds := creds
+		var (
+			result       *upstream.FarmResult
+			err          error
+			retries      int
+			heartbeats   int
+			attemptCreds = creds
+		)
+	retryLoop:
 		for {
 			attemptCtx, attemptCancel := context.WithTimeout(runCtx, time.Duration(task.Total-task.Done+10)*time.Minute)
 			var next *upstream.Credentials
 			result, next, err = s.client.FarmSession(attemptCtx, attemptCreds, task, func(done, total int, msg string) {
 				heartbeats++
-				// Persist the checkpoint on every heartbeat (30s) at 0.5-minute granularity for
-				// resume and page progress; log about once every 5 minutes to keep long
-				// sessions from flooding the retained run logs.
-				if err := store.SaveReadingRunState(s.db, vid, today, fmt.Sprintf("正在阅读%s%.1f/%d 分钟", book, float64(done)*0.5, total/2), &store.RunProgress{BookID: task.BookID, Done: done, Total: total}); err != nil {
-					s.logf("error", "farm", vid, "阅读进度保存失败: %v", err)
+				if serr := store.SaveReadingRunState(s.db, vid, today, fmt.Sprintf("正在阅读%s%.1f/%d 分钟", book, float64(done)*0.5, total/2), &store.RunProgress{BookID: task.BookID, Done: done, Total: total}); serr != nil {
+					s.logf("error", "farm", vid, "阅读进度保存失败: %v", serr)
 				}
 				if heartbeats == 1 || heartbeats%10 == 0 {
 					s.logf("info", "farm", vid, "正在阅读%s%.1f/%d 分钟", book, float64(done)*0.5, total/2)
@@ -299,62 +258,55 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 			}, ctrl)
 			attemptCancel()
 			if next != nil {
-				// Credentials may have rotated mid-session (persisted via OnRefresh): retries
-				// use the latest generation instead of forcing a possibly consumed
-				// refreshToken from the start.
 				attemptCreds = next
 			}
 			if err == nil || retries >= maxRetries || ctrl.Stopped() || runCtx.Err() != nil {
 				break
 			}
 			retries++
-			task.Done = result.Done // keep recorded progress and resume
+			task.Done = result.Done
 			note := fmt.Sprintf("%s会话失败(%s),5 分钟后第 %d/%d 次重试", book, err, retries, maxRetries)
 			s.logf("warn", "farm", vid, "%s", note)
 			_ = store.SaveReadingRunState(s.db, vid, today, note, &store.RunProgress{BookID: task.BookID, Done: task.Done, Total: task.Total})
+			timer := time.NewTimer(5 * time.Minute)
 			select {
 			case <-runCtx.Done():
-				// Stopped during the wait or service shutdown: fall through to the existing
-				// finalization branches below.
-			case <-time.After(5 * time.Minute):
+				timer.Stop()
+				break retryLoop
+			case <-timer.C:
 			}
 		}
+
 		minutesText := fmt.Sprintf("%.1f 分钟", float64(result.Done)*0.5)
-		status := fmt.Sprintf("%s完成:阅读 %s", book, minutesText)
-		level := "info"
+		status, level := fmt.Sprintf("%s完成:阅读 %s", book, minutesText), "info"
 		switch {
 		case ctrl.Stopped():
-			status = fmt.Sprintf("%s已停止(已记 %s)", book, minutesText)
-			level = "warn"
+			status, level = fmt.Sprintf("%s已停止(已记 %s)", book, minutesText), "warn"
 		case err != nil:
-			status = fmt.Sprintf("%s失败(已重试 %d 次):%v", book, retries, err)
-			level = "error"
+			status, level = fmt.Sprintf("%s失败(已重试 %d 次):%v", book, retries, err), "error"
 		case result.Err != "":
-			status = fmt.Sprintf("%s中断(已记 %s):%s", book, minutesText, result.Err)
-			level = "warn"
+			status, level = fmt.Sprintf("%s中断(已记 %s):%s", book, minutesText, result.Err), "warn"
 		}
 		if s.ctx.Err() != nil && !ctrl.Stopped() {
 			return
 		}
-		if err := store.SaveReadingRunState(s.db, vid, today, status, nil); err != nil {
-			s.logf("error", "farm", vid, "阅读结果保存失败: %v", err)
+		if serr := store.SaveReadingRunState(s.db, vid, today, status, nil); serr != nil {
+			s.logf("error", "farm", vid, "阅读结果保存失败: %v", serr)
 		}
 		s.logf(level, "farm", vid, "%s", status)
-		// Push notifications on completion and failure; sessions stopped by the user are not notified.
+		// Mark the reading session finished before potentially slow push/summary HTTP calls.
+		releaseFarm()
+
 		switch {
 		case ctrl.Stopped():
 		case err != nil:
 			s.notifyFarmResult(vid, "error", "阅读会话失败",
 				fmt.Sprintf("%s自动阅读失败(已重试 %d 次):%v;明日将自动重试", book, retries, err))
 		case result.Err != "":
-			// The checkpoint is cleared during finalization: the day counts as finished, so a
-			// new run starts from zero, matching the message.
 			s.notifyFarmResult(vid, "warn", "阅读中断",
 				fmt.Sprintf("%s记录 %s 后中断:%s;当日任务结束,再次执行将重新计时", book, minutesText, result.Err))
 		default:
-			body := fmt.Sprintf("%s\n已阅读 %s", s.readingBookTitle(vid, task.BookID), minutesText)
-			// When the account has a weekly reward preference, append this week's reward
-			// status to the same push (single query).
+			body := fmt.Sprintf("%s\n已阅读 %s", bookTitle, minutesText)
 			if reward := s.weeklyRewardSummary(vid); reward != "" {
 				body += "\n\n本周奖励:\n" + reward
 			}
@@ -364,9 +316,6 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 	return nil
 }
 
-// ResumeInterrupted resumes only today's unfinished sessions left by an abnormal process exit
-// at service startup. Sessions stopped by the user or reported as failed clear the checkpoint
-// and count as finished for the day.
 func (s *Server) ResumeInterrupted() {
 	cfgs, err := store.ListEnabledReadingConfigs(s.db)
 	if err != nil {
@@ -381,17 +330,14 @@ func (s *Server) ResumeInterrupted() {
 		if err != nil {
 			continue
 		}
-		s.logf("info", "farm", cfg.Vid, "《%s》续跑上次未完成的阅读会话(已完成 %.1f/%.1f 分钟)",
-			s.readingBookTitle(cfg.Vid, bookID), float64(done)*0.5, float64(total)*0.5)
-		if err := s.startFarm(cfg.Vid, upstream.FarmTask{BookID: bookID, Done: done, Total: total}, toUpstream(c)); err != nil && !errors.Is(err, errFarmAlreadyRunning) {
+		title := bookTitleFromShelf(c.Shelf, bookID)
+		s.logf("info", "farm", cfg.Vid, "《%s》续跑上次未完成的阅读会话(已完成 %.1f/%.1f 分钟)", title, float64(done)*0.5, float64(total)*0.5)
+		if err := s.startFarmWithTitle(cfg.Vid, upstream.FarmTask{BookID: bookID, Done: done, Total: total}, toUpstream(c), title); err != nil && !errors.Is(err, errFarmAlreadyRunning) {
 			s.logf("error", "farm", cfg.Vid, "续跑阅读任务失败: %v", err)
 		}
 	}
 }
 
-// handleReadingStop terminates an in-progress reading session. Time already reported is
-// recorded by the service and not rolled back; the day's schedule counts as done and runs
-// again at the scheduled time tomorrow.
 func (s *Server) handleReadingStop(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
 	s.farmMu.Lock()
@@ -406,23 +352,8 @@ func (s *Server) handleReadingStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"stopped": true})
 }
 
-// StartFarmScheduler starts the daily scheduling loop: every 30 seconds it scans accounts
-// with reading challenges enabled and starts a session when the day's run time has passed and
-// no run has happened yet. Missed times (e.g. the process starts at noon for a schedule in
-// the early morning) are caught up after startup.
 func (s *Server) StartFarmScheduler(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(30 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				s.tickFarm(ctx)
-			}
-		}
-	}()
+	s.startPeriodic(ctx, 0, 30*time.Second, s.tickFarm)
 }
 
 func (s *Server) tickFarm(ctx context.Context) {
@@ -432,31 +363,17 @@ func (s *Server) tickFarm(ctx context.Context) {
 		return
 	}
 	now := time.Now()
-	today := now.Format("2006-01-02")
-	nowHM := now.Format("15:04")
+	today, nowHM := now.Format("2006-01-02"), now.Format("15:04")
 	for _, cfg := range cfgs {
 		if ctx.Err() != nil {
 			return
 		}
-		// Skip accounts with a session in progress (e.g. one that has not finalized across
-		// midnight): the trigger path would fail anyway (errFarmAlreadyRunning), so skipping
-		// early avoids pointless queries and logs every 30 seconds.
-		if s.farmRunning(cfg.Vid) {
+		if s.farmRunning(cfg.Vid) || cfg.LastRunDate == today || nowHM < cfg.RunAt {
 			continue
 		}
-		if cfg.LastRunDate == today {
-			continue
-		}
-		if nowHM < cfg.RunAt {
-			continue
-		}
-		// Already-read-today check: if read, do not read on the user's behalf; query failure
-		// counts as unread and proceeds (fail-open).
 		if s.readingSkipIfReadOn(cfg.Vid) {
 			if sec, ok := s.todayAlreadyRead(ctx, cfg.Vid); ok && sec >= todayReadSkipMinSeconds {
 				status := fmt.Sprintf("今日已阅读 %.1f 分钟,跳过自动阅读", float64(sec)/60)
-				// Mark the day handled; otherwise every 30-second scan repeats the query and
-				// this status write.
 				if err := store.SaveReadingRunState(s.db, cfg.Vid, today, status, nil); err != nil {
 					s.logf("error", "farm", cfg.Vid, "保存调度状态失败: %v", err)
 				}
@@ -466,9 +383,6 @@ func (s *Server) tickFarm(ctx context.Context) {
 		}
 		bookIDs := cfg.BookIDs
 		if len(bookIDs) == 0 {
-			// No book list selected: pick a random book from the shelf (changes daily, fetched live).
-			// A failed fetch or empty shelf is a persistent state; mark the day handled,
-			// otherwise every 30-second scan repeats the request and warning.
 			ids, err := s.shelfBookIDs(ctx, cfg.Vid)
 			if err != nil || len(ids) == 0 {
 				status := "书架为空,跳过今日调度"
@@ -490,13 +404,10 @@ func (s *Server) tickFarm(ctx context.Context) {
 			continue
 		}
 		task := upstream.NewFarmTask(bookIDs, cfg.Minutes)
-		s.logf("info", "farm", cfg.Vid, "调度器触发每日阅读:%s(计划 %s,目标 %.1f 分钟)",
-			"《"+s.readingBookTitle(cfg.Vid, task.BookID)+"》", cfg.RunAt, float64(task.Total)*0.5)
-		if err := s.startFarm(cfg.Vid, task, toUpstream(c)); err != nil {
-			if !errors.Is(err, errFarmAlreadyRunning) {
-				s.logf("error", "farm", cfg.Vid, "启动阅读任务失败: %v", err)
-			}
-			continue
+		title := bookTitleFromShelf(c.Shelf, task.BookID)
+		s.logf("info", "farm", cfg.Vid, "调度器触发每日阅读:《%s》(计划 %s,目标 %.1f 分钟)", title, cfg.RunAt, float64(task.Total)*0.5)
+		if err := s.startFarmWithTitle(cfg.Vid, task, toUpstream(c), title); err != nil && !errors.Is(err, errFarmAlreadyRunning) {
+			s.logf("error", "farm", cfg.Vid, "启动阅读任务失败: %v", err)
 		}
 	}
 }
@@ -508,12 +419,21 @@ func resumeNote(done int) string {
 	return ""
 }
 
-// Close ends background reading sessions first, preserves checkpoints, and only then lets the
-// caller close the database.
+// Close drains all reading sessions, schedulers, QR login goroutines, and in-flight
+// credential refreshes before returning so db.Close() never races with background writes.
 func (s *Server) Close() {
 	s.farmMu.Lock()
 	s.closing = true
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	}
 	s.farmMu.Unlock()
 	s.farmWG.Wait()
+	s.bgWG.Wait()
+	if s.logins != nil {
+		s.logins.close()
+	}
+	if s.client != nil {
+		s.client.WaitRefreshes()
+	}
 }
