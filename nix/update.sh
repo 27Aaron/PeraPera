@@ -36,7 +36,7 @@ fi
 
 echo "更新包版本：${current} → ${version}"
 
-# srcHash：预取 GitHub 源码，获取 SRI 格式的 NAR 哈希。
+# srcHash: prefetch the GitHub source and read the SRI-format NAR hash.
 src_hash=$(nix flake prefetch --json "github:${repo}/${latest_tag}" | jq -r .hash)
 [[ -n $src_hash ]] || {
   echo "预取 ${latest_tag} 源码失败" >&2
@@ -51,8 +51,9 @@ write_hashes() { # $1=version $2=srcHash $3=vendorHash
 vendor_old=$(jq -r .vendorHash "$hashes_file")
 write_hashes "$version" "$src_hash" "$vendor_old"
 
-# vendorHash：先尝试旧哈希；发生哈希不匹配时，提取 got 值并重试。
-# 无匹配时 grep 返回 1，使用 || true 保留后续错误诊断。
+# vendorHash: try the old hash first; on a hash mismatch, extract the "got"
+# value and retry. grep exits 1 when nothing matches, so `|| true` lets the
+# following error diagnostics run.
 for attempt in 1 2 3; do
   if build_out=$(nix build .#perapera.goModules --no-link 2>&1); then
     break
