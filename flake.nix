@@ -32,6 +32,10 @@
       perapera = {
         type = "app";
         program = "${self.packages.${system}.perapera}/bin/perapera";
+        meta = {
+          description = "PeraPera web console";
+          homepage = "https://github.com/27Aaron/PeraPera";
+        };
       };
       default = perapera;
     });
@@ -44,7 +48,7 @@
       in {
         default = pkgs.mkShell {
           packages = with pkgs; [
-            go_1_27
+            go
             gopls
             golangci-lint
 
