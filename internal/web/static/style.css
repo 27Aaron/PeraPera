@@ -459,6 +459,8 @@ main { flex: 1; width: 100%; margin: 0 auto; }
   gap: 16px;
   padding: 0;
 }
+#view-accounts { gap: 12px; }
+#view-accounts .page-head { margin-bottom: 0; }
 #view-accounts > .panel { background: transparent; box-shadow: none; overflow: visible; }
 #view-accounts .panel-bar { border-bottom: 0; padding: 0 0 12px; min-height: 0; }
 #view-accounts .empty { margin: 0; }
