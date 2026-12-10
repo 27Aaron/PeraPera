@@ -8,10 +8,6 @@ A self-hosted console for daily reading challenges and weekly reward claims. Acc
 
 The console UI is Chinese-only; menu names below include the Chinese labels.
 
-## Screenshots
-
-<img src="assets/reading-rewards.webp" width="49%" alt="My Reading page"> <img src="assets/reading-challenge.webp" width="49%" alt="Reading Challenge page">
-
 ## Features
 
 - **Daily reading challenge**: runs at a set time for a set number of minutes each day. It checks first: if you already read at least 1 minute that day, the run is skipped (can be turned off). Leave the book list empty to read a random shelf book, or pick a few. Runs can also be started manually; an interrupted run resumes on the next start.

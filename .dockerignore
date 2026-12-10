@@ -26,12 +26,11 @@ Thumbs.db
 README*
 *.log
 
-# Nix packaging and documentation assets
+# Nix packaging and documentation
 nix
 flake.nix
 flake.lock
 CHANGELOG.md
 compose.yaml
-assets
 result
 result-*
