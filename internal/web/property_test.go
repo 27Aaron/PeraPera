@@ -31,6 +31,9 @@ func newPropServer(t *testing.T) *Server {
 	}
 	t.Cleanup(func() { db.Close() })
 	s := New(db)
+	// These tests exercise API behavior with httptest's synthetic Host; host allow-list
+	// behavior has its own unit tests in auth_test.go.
+	s.allowedHosts = nil
 	t.Cleanup(s.Close)
 	return s
 }

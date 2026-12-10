@@ -13,6 +13,7 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       PERAPERA_USERNAME: ${PERAPERA_USERNAME:-}
       PERAPERA_PASSWORD: ${PERAPERA_PASSWORD:-}
+      PERAPERA_ALLOWED_HOSTS: ${PERAPERA_ALLOWED_HOSTS:-}
     volumes:
       - ./data:/data
     healthcheck:

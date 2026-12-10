@@ -15,7 +15,7 @@ The console UI is Chinese-only; menu names below include the Chinese labels.
 - **Notifications**: Bark, Telegram, ServerChan (Server酱) and PushPlus, sent when a run completes, is interrupted or fails.
 - **Local account storage**: log in by scanning a QR code. Credentials and settings stay in a local SQLite database.
 - **Multiple accounts**: manage several accounts; each has its own reading challenge and reward settings.
-- **Optional password protection**: set a console username and password to require login. Sessions last 7 days; changing them and restarting signs out existing sessions. Cookies are SameSite, and cross-origin requests are rejected.
+- **Optional password protection**: set a console username and password to require login. Sessions last 7 days; changing them and restarting signs out existing sessions. Cookies are SameSite, and cross-origin requests are rejected. Without a password, only loopback names, IP-literal `Host` values, and names listed in `PERAPERA_ALLOWED_HOSTS` are accepted, so a hostile page cannot reach the console through DNS rebinding.
 - **Run log**: filter by account and level to see scheduling, credential renewal, reading reports and notification results.
 - **Web console**: light and dark themes, responsive on phones.
 
@@ -108,6 +108,7 @@ Copy `.env.example` to `.env`, or set environment variables:
 | `PERAPERA_DB` | `data/perapera.db` | SQLite database path |
 | `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
 | `PERAPERA_PASSWORD` | empty | Console login password |
+| `PERAPERA_ALLOWED_HOSTS` | empty | Extra DNS `Host` names (comma-separated) accepted while no password is set; loopback names and IP addresses are always accepted, other DNS names are rejected |
 | `TZ` | system time zone (`Asia/Shanghai` in the image) | Time zone used for the daily schedule |
 
 ## Development

@@ -19,6 +19,8 @@ func newBenchServer(b *testing.B) (*Server, http.Handler) {
 	}
 	b.Cleanup(func() { db.Close() })
 	s := New(db)
+	// Benchmarks use httptest's synthetic Host; host allow-list enforcement is covered in auth_test.go.
+	s.allowedHosts = nil
 	b.Cleanup(s.Close)
 	return s, s.Handler()
 }
