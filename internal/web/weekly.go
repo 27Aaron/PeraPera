@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // weeklyClaimPrefKey 是账号奖励预约在 weread_setting 的键前缀,

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // newBalanceServer 构造桩化官方接口的最小 Server,按请求路径分支返回。

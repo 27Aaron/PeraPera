@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // stubTransport 官方接口桩,模式与 internal/upstream 的单测一致。

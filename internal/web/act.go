@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // actAutoClaimKey 是「自动领取体验卡活动」开关在 weread_setting 的键前缀,值为 "1"/"0"。
