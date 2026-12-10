@@ -1,29 +1,31 @@
 # PeraPera
 
-自托管的阅读账号管理与阅读挑战自动化控制台。
-
-简体中文 | [English](README.en.md)
+English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
 
-## 界面预览
+A self-hosted console for daily reading challenges and weekly reward claims. Account data stays in a local SQLite database, and notifications go through Bark, Telegram, ServerChan or PushPlus.
 
-<img src="assets/reading-rewards.webp" width="49%" alt="我的阅读"> <img src="assets/reading-challenge.webp" width="49%" alt="阅读挑战">
+The console UI is Chinese-only; menu names below include the Chinese labels.
 
-## 功能
+## Screenshots
 
-- **自动完成阅读挑战**：每天按指定时间和时长执行。到点先检查，当天已读满 1 分钟就跳过（可关闭）；书单可留空从书架随机选，也可限定在所选书里；支持手动执行和断点续跑。
-- **自动领取阅读奖励**：选好奖励档位和奖品后，每周达成即自动领取同款奖励。
-- **多渠道推送**：支持 Bark、Telegram、Server酱和 PushPlus，在阅读完成、中断或失败时通知。
-- **本地账号管理**：扫码登录，账号状态和配置保存在本机 SQLite 数据库中。
-- **多账号**：同时管理多个账号，各账号的挑战和奖励设置独立。
-- **登录密码保护**：设置控制台账号密码后，Web 控制台需登录；会话 7 天有效，改账号或密码并重启后失效；Cookie 使用 SameSite，跨源请求会被拒绝。
-- **运行日志**：按账号和级别查看调度、登录续期、阅读上报和推送结果。
-- **Web 控制台**：支持浅色/深色主题和响应式布局。
+<img src="assets/reading-rewards.webp" width="49%" alt="My Reading page"> <img src="assets/reading-challenge.webp" width="49%" alt="Reading Challenge page">
 
-## 快速开始
+## Features
 
-启动后浏览器打开 <http://127.0.0.1:8080>，账号数据默认写入当前目录的 `data/perapera.db`。
+- **Daily reading challenge**: runs at a set time for a set number of minutes each day. It checks first: if you already read at least 1 minute that day, the run is skipped (can be turned off). Leave the book list empty to read a random shelf book, or pick a few. Runs can also be started manually; an interrupted run resumes on the next start.
+- **Automatic reward claims**: pick a reward tier and prize once; the same prize is claimed every week as soon as it is unlocked.
+- **Notifications**: Bark, Telegram, ServerChan (Server酱) and PushPlus, sent when a run completes, is interrupted or fails.
+- **Local account storage**: log in by scanning a QR code. Credentials and settings stay in a local SQLite database.
+- **Multiple accounts**: manage several accounts; each has its own reading challenge and reward settings.
+- **Optional password protection**: set a console username and password to require login. Sessions last 7 days; changing them and restarting signs out existing sessions. Cookies are SameSite, and cross-origin requests are rejected.
+- **Run log**: filter by account and level to see scheduling, credential renewal, reading reports and notification results.
+- **Web console**: light and dark themes, responsive on phones.
+
+## Quick start
+
+Open <http://127.0.0.1:8080> after starting. Account data defaults to `data/perapera.db` in the current directory.
 
 ### Docker
 
@@ -36,24 +38,24 @@ docker run -d --name perapera \
   ghcr.io/27aaron/perapera:latest
 ```
 
-> `--stop-signal SIGINT` 让容器停止时走应用的优雅退出路径，避免超时后被强杀。
+> `--stop-signal SIGINT` lets the app shut down cleanly when the container stops instead of being killed after the timeout.
 
-容器内监听 `0.0.0.0`，能访问 8080 端口的人都可以管理账号、读取凭据。端口对局域网或公网开放时，请加上 `-e PERAPERA_USERNAME=... -e PERAPERA_PASSWORD=...` 启用登录；未设置密码时，程序启动会输出警告。
+The container listens on `0.0.0.0`, so anyone who can reach port 8080 can manage accounts and read credentials. If the port is open to your LAN or the internet, add `-e PERAPERA_USERNAME=... -e PERAPERA_PASSWORD=...` to require login. Without a password, the app prints a warning at startup.
 
-仓库也自带 `compose.yaml`，克隆后直接 `docker compose up -d` 即可。
+The repository also ships a `compose.yaml`; clone it and run `docker compose up -d`.
 
-### 下载二进制
+### Prebuilt binaries
 
-从 [Releases](https://github.com/27Aaron/PeraPera/releases) 下载对应平台版本：
+Download a build from [Releases](https://github.com/27Aaron/PeraPera/releases). Builds are published for Linux, macOS and Windows on amd64 and arm64.
 
 ```bash
-chmod +x perapera-<平台>
-./perapera-<平台>
+chmod +x perapera-<platform>
+./perapera-<platform>
 ```
 
 ### Nix
 
-可直接运行或安装 flake 提供的程序：
+Run or install the program from the flake:
 
 ```bash
 # Run without installing
@@ -63,7 +65,7 @@ nix run github:27Aaron/PeraPera
 nix profile install github:27Aaron/PeraPera
 ```
 
-也可以将项目作为 flake input 引入你自己的 flake：
+Or add it as an input to your own flake:
 
 ```nix
 {
@@ -71,7 +73,7 @@ nix profile install github:27Aaron/PeraPera
 }
 ```
 
-### 从源码运行
+### From source
 
 ```bash
 go run ./cmd/perapera
@@ -79,40 +81,40 @@ go run ./cmd/perapera
 go build -o perapera ./cmd/perapera && ./perapera
 ```
 
-需要 Go 1.26+；也可以使用仓库提供的 `nix develop` 环境进行开发。
+Requires Go 1.27 or later. `nix develop` provides a ready development shell.
 
-## 推荐使用流程
+## Getting started
 
-1. **添加账号**：进入“我的账号”，点“添加账户”，扫码确认。
-2. **设置阅读挑战**：进入“阅读挑战”，选择书籍（可选）、每天开始时间和阅读时长，然后保存。
-3. **打开自动执行**：开启“每天自动参与阅读挑战”。
-4. **预约奖励**：进入“我的阅读”，选择达成奖励即可。
-5. **配置通知**：在“推送设置”填写渠道参数并发送测试消息。
-6. **检查日志**：遇到异常时先按账号和级别筛选“运行日志”。
+1. **Add an account**: go to My Accounts (我的账号), click Add Account (添加账户), and scan the QR code.
+2. **Set up the reading challenge**: open Reading Challenge (阅读挑战), optionally pick books, set the daily start time and duration, and save.
+3. **Turn on the schedule**: enable the daily reading switch (每天自动参与阅读挑战).
+4. **Choose rewards**: on My Reading (我的阅读), pick a prize for a reward tier.
+5. **Set up notifications**: fill in a channel under Notifications (推送设置) and send a test message.
+6. **Check the log**: when something goes wrong, filter Run Log (运行日志) by account and level first.
 
-## 重要行为说明
+## How it behaves
 
-- 阅读任务每 30 秒上报一次，页面会显示当前进度。
-- 用户主动停止任务后，当天不会自动续跑；程序崩溃、重启或异常退出则会在下次启动时恢复。
-- 会话过期时程序会自动尝试续期，续期得到的新凭据会立即写入数据库。持续失败时，在账号页刷新数据，必要时重新扫码。
-- 每天的开始时间按进程所在时区计算。Docker 镜像默认 `Asia/Shanghai`；直接运行二进制时使用系统时区，服务器为 UTC 时请设置 `TZ=Asia/Shanghai`。
-- 删除账号只删除本地数据（凭据、阅读配置、运行日志和奖励预约），不影响上游账号本身。
-- 数据默认保存在 `data/perapera.db`；备份时请同时备份整个 `data/` 目录，并建议先停止服务。
+- A run reports progress every 30 seconds; the page shows the current progress.
+- Stopping a run yourself prevents an automatic retry that day. A crash, restart or abnormal exit resumes it on the next start.
+- When a session expires, the app renews it and saves the new credentials immediately. If renewal keeps failing, refresh the account on My Accounts and scan the QR code again if needed.
+- The daily start time uses the process time zone. The Docker image defaults to `Asia/Shanghai`; a binary uses the system zone, so set `TZ=Asia/Shanghai` on a UTC server.
+- Deleting an account removes only local data (credentials, reading settings, run log entries and reward choices). The upstream account is not affected.
+- Data lives in `data/perapera.db`. Back up the whole `data/` directory, preferably with the service stopped.
 
-## 配置
+## Configuration
 
-复制 `.env.example` 为 `.env`，或直接设置环境变量：
+Copy `.env.example` to `.env`, or set environment variables:
 
-| 变量 | 默认值 | 用途 |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `PERAPERA_HOST` | `127.0.0.1` | 监听地址；容器中使用 `0.0.0.0` |
-| `PERAPERA_PORT` | `8080` | Web 端口 |
-| `PERAPERA_DB` | `data/perapera.db` | SQLite 数据库路径 |
-| `PERAPERA_USERNAME` | 空 | Web 登录账号；需与密码同时设置 |
-| `PERAPERA_PASSWORD` | 空 | Web 登录密码 |
-| `TZ` | 系统时区（镜像内为 `Asia/Shanghai`） | 决定每日阅读按哪个时区的时间执行 |
+| `PERAPERA_HOST` | `127.0.0.1` | Listen address; use `0.0.0.0` in a container |
+| `PERAPERA_PORT` | `8080` | Web port |
+| `PERAPERA_DB` | `data/perapera.db` | SQLite database path |
+| `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
+| `PERAPERA_PASSWORD` | empty | Console login password |
+| `TZ` | system time zone (`Asia/Shanghai` in the image) | Time zone used for the daily schedule |
 
-## 开发
+## Development
 
 ```bash
 nix develop
@@ -121,10 +123,10 @@ go build ./...
 gofmt -l .
 ```
 
-## 更新记录
+## Changelog
 
-- [查看版本更新记录](CHANGELOG.md)
+- [Release notes](CHANGELOG.md) (in Chinese)
 
-## 免责声明
+## Disclaimer
 
-本项目仅供个人学习和研究。请遵守上游服务的使用条款，合理控制使用频率。因使用本项目产生的账号、数据或其他问题由使用者自行承担。
+This project is for personal learning and research only. Follow the upstream service's user agreement and keep usage at a reasonable rate. You are responsible for any account, data or other issues that arise from using this project.
