@@ -113,7 +113,7 @@ func TestClaimSendInfiniteOnceClaimsWhenAvailable(t *testing.T) {
 		}
 	}
 	var msg string
-	if err := s.db.QueryRow(`SELECT message FROM weread_log WHERE vid='v1' AND message LIKE '自动领取体验卡%' ORDER BY id DESC LIMIT 1`).Scan(&msg); err != nil {
+	if err := s.db.QueryRow(`SELECT message FROM perapera_log WHERE vid='v1' AND message LIKE '自动领取体验卡%' ORDER BY id DESC LIMIT 1`).Scan(&msg); err != nil {
 		t.Fatalf("查询领取日志: %v", err)
 	}
 	if !strings.Contains(msg, "热门书单") || !strings.Contains(msg, "1") {

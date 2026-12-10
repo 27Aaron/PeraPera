@@ -22,7 +22,7 @@ type readingConfigBody struct {
 	SkipIfRead *bool    `json:"skip_if_read"` // 缺省时沿用已存值,未存过按默认开启处理
 }
 
-// readingSkipIfReadKey 是「当天已读过就跳过」开关在 weread_setting 的键前缀,
+// readingSkipIfReadKey 是「当天已读过就跳过」开关在 perapera_setting 的键前缀,
 // 值为 "1"/"0";未写入时视为开启(issue #134:仅在当日忘记阅读时才补读)。
 const readingSkipIfReadKey = "reading_skip_if_read:"
 

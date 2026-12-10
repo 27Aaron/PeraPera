@@ -26,8 +26,8 @@ type ReadingConfig struct {
 }
 
 const readingSchema = `
-CREATE TABLE IF NOT EXISTS weread_reading (
-  vid           TEXT PRIMARY KEY REFERENCES weread_account(vid) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS perapera_config (
+  vid           TEXT PRIMARY KEY REFERENCES perapera_account(vid) ON DELETE CASCADE,
   enabled       INTEGER NOT NULL DEFAULT 0,
   book_ids      TEXT NOT NULL DEFAULT '',
   minutes       INTEGER NOT NULL DEFAULT 30,
@@ -41,8 +41,8 @@ CREATE TABLE IF NOT EXISTS weread_reading (
 );`
 
 const readingIndexes = `
-CREATE INDEX IF NOT EXISTS idx_weread_reading_enabled
-ON weread_reading(enabled);
+CREATE INDEX IF NOT EXISTS idx_perapera_config_enabled
+ON perapera_config(enabled);
 `
 
 // DefaultReadingConfig 返回一份默认配置(未启用、30 分钟、凌晨 3 点)。
@@ -74,7 +74,7 @@ func scanReadingConfig(scan func(...any) error) (*ReadingConfig, error) {
 
 // GetReadingConfig 没有记录时返回默认值。
 func GetReadingConfig(db *sql.DB, vid string) (*ReadingConfig, error) {
-	cfg, err := scanReadingConfig(db.QueryRow(`SELECT `+readingCols+` FROM weread_reading WHERE vid = ?`, vid).Scan)
+	cfg, err := scanReadingConfig(db.QueryRow(`SELECT `+readingCols+` FROM perapera_config WHERE vid = ?`, vid).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultReadingConfig(vid), nil
 	}
@@ -93,7 +93,7 @@ func SaveReadingConfig(db *sql.DB, cfg *ReadingConfig) error {
 		cfg.RunAt = "03:00"
 	}
 	_, err := db.Exec(`
-		INSERT INTO weread_reading (vid, enabled, book_ids, minutes, run_at)
+		INSERT INTO perapera_config (vid, enabled, book_ids, minutes, run_at)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(vid) DO UPDATE SET
 			enabled = excluded.enabled,
@@ -106,7 +106,7 @@ func SaveReadingConfig(db *sql.DB, cfg *ReadingConfig) error {
 
 // ListEnabledReadingConfigs 列出所有启用了阅读挑战的账号,供调度器扫描。
 func ListEnabledReadingConfigs(db *sql.DB) ([]*ReadingConfig, error) {
-	rows, err := db.Query(`SELECT ` + readingCols + ` FROM weread_reading WHERE enabled = 1`)
+	rows, err := db.Query(`SELECT ` + readingCols + ` FROM perapera_config WHERE enabled = 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func SaveReadingRunState(db *sql.DB, vid, runDate, status string, progress *RunP
 	now := time.Now().Unix()
 	if progress != nil {
 		_, err := db.Exec(`
-			INSERT INTO weread_reading (vid, enabled, book_ids, minutes, run_at, last_run_date, last_run_at, last_status, run_book_id, run_done, run_total)
+			INSERT INTO perapera_config (vid, enabled, book_ids, minutes, run_at, last_run_date, last_run_at, last_status, run_book_id, run_done, run_total)
 			VALUES (?, 0, '', 30, '03:00', ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(vid) DO UPDATE SET
 				last_run_date = excluded.last_run_date,
@@ -147,7 +147,7 @@ func SaveReadingRunState(db *sql.DB, vid, runDate, status string, progress *RunP
 		return err
 	}
 	_, err := db.Exec(`
-		INSERT INTO weread_reading (vid, enabled, book_ids, minutes, run_at, last_run_date, last_run_at, last_status)
+		INSERT INTO perapera_config (vid, enabled, book_ids, minutes, run_at, last_run_date, last_run_at, last_status)
 		VALUES (?, 0, '', 30, '03:00', ?, ?, ?)
 		ON CONFLICT(vid) DO UPDATE SET
 			last_run_date = excluded.last_run_date,
