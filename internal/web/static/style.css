@@ -459,8 +459,6 @@ main { flex: 1; width: 100%; margin: 0 auto; }
   gap: 16px;
   padding: 0;
 }
-#view-accounts { gap: 12px; }
-#view-accounts .page-head { margin-bottom: 0; }
 #view-accounts > .panel { background: transparent; box-shadow: none; overflow: visible; }
 #view-accounts .panel-bar { border-bottom: 0; padding: 0 0 12px; min-height: 0; }
 #view-accounts .empty { margin: 0; }
@@ -1191,7 +1189,6 @@ main { flex: 1; width: 100%; margin: 0 auto; }
   gap: 20px;
   container-type: inline-size;
 }
-#view-reading .page-head { margin-bottom: 0; }
 .reading-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .reading-stats .stat:first-child { grid-column: 1 / -1; }
 @container (min-width: 740px) {
@@ -1407,7 +1404,6 @@ main { flex: 1; width: 100%; margin: 0 auto; }
   line-height: 1.9;
 }
 #view-challenge { display: flex; flex-direction: column; gap: 20px; }
-#view-challenge .page-head { margin-bottom: 0; }
 .official-challenge-wrap { display: contents; }
 .official-challenge-panel { container-type: inline-size; }
 .official-challenge-body { padding: 28px 20px; display: flex; flex-direction: column; }
@@ -1595,7 +1591,9 @@ main { max-width: var(--content-max); padding: var(--space-page-y) var(--space-p
 .view > .panel, .view > .banner {
   margin: 0;
 }
-.page-head { height: auto; min-height: 42px; margin: 0 0 2px; }
+/* The 20px .view gap plus this -8px margin gives every page the same 12px gap
+   between the title row and the content below, while cards stay 20px apart. */
+.page-head { height: auto; min-height: 42px; margin: 0 0 -8px; }
 .page-title { font-size: clamp(20px, 2vw, 24px); letter-spacing: 0; }
 .page-actions, .logs-toolbar {
   gap: 8px;
