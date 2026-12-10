@@ -16,7 +16,8 @@ permissions:
 jobs:
   checks:
     name: Test and lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -26,7 +27,8 @@ jobs:
       - run: go vet ./...
   binaries:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: checks
     strategy:
       fail-fast: false
@@ -60,7 +62,8 @@ jobs:
 
   container:
     name: Build multi-arch container
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: checks
     permissions:
       contents: read
@@ -96,10 +99,47 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/')
     needs: binaries
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Extract release notes for the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+
+          tag = os.environ["TAG"]
+          with open("CHANGELOG.md", encoding="utf-8") as fh:
+              lines = fh.read().splitlines()
+
+          notes, capture = [], False
+          for line in lines:
+              if line.startswith("## ["):
+                  if capture:
+                      break
+                  if line.startswith(f"## [{tag}]"):
+                      capture = True
+                      continue
+              if capture:
+                  notes.append(line)
+
+          body = "\n".join(notes).strip()
+          if not body:
+              repo = os.environ["GITHUB_REPOSITORY"]
+              print(f"::warning::CHANGELOG.md has no section for {tag}; using a placeholder body.")
+              body = (
+                  f"本版本没有填写更新日志，详见 "
+                  f"[CHANGELOG.md](https://github.com/{repo}/blob/{tag}/CHANGELOG.md)。"
+              )
+          with open("release-notes.md", "w", encoding="utf-8") as fh:
+              fh.write(body + "\n")
+          PY
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -107,5 +147,5 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v3
         with:
-          generate_release_notes: true
+          body_path: release-notes.md
           files: dist/*
