@@ -34,6 +34,7 @@ type Server struct {
 	logins             *loginManager
 	username, password string
 	sessionKey         []byte
+	allowedHosts       []string
 	farmMu             sync.Mutex
 	farms              map[string]*farmSessionHandle
 	challengeMu        sync.Mutex
@@ -63,7 +64,7 @@ func New(db *sql.DB) *Server {
 	s := &Server{
 		ctx: ctx, cancel: cancel, sessionKey: []byte(key),
 		farms: map[string]*farmSessionHandle{}, weeklyBlocks: map[string]string{},
-		db: db, client: client, logins: lm,
+		db: db, client: client, logins: lm, allowedHosts: originAllowedHosts(),
 		username: os.Getenv("PERAPERA_USERNAME"), password: os.Getenv("PERAPERA_PASSWORD"),
 	}
 	client.OnRefresh = s.persistRefreshed
