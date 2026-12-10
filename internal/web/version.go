@@ -11,32 +11,31 @@ import (
 	"time"
 )
 
-const Version = "0.5.4"
+const (
+	Version             = "0.5.4"
+	versionCacheTTL     = time.Hour
+	versionFailCacheTTL = 5 * time.Minute
+)
 
-// Compare only the numeric segments of stable versions to avoid false update notices
-// for older versions or other tag formats.
 func newerVersion(latest, current string) bool {
-	parse := func(v string) ([]int, bool) {
+	parse := func(v string) ([3]int, bool) {
+		var out [3]int
 		parts := strings.Split(strings.TrimPrefix(v, "v"), ".")
 		if len(parts) != 3 {
-			return nil, false
+			return out, false
 		}
-		values := make([]int, 3)
 		for i, part := range parts {
 			n, err := strconv.Atoi(part)
 			if err != nil || n < 0 {
-				return nil, false
+				return out, false
 			}
-			values[i] = n
+			out[i] = n
 		}
-		return values, true
+		return out, true
 	}
-	a, ok := parse(latest)
-	if !ok {
-		return false
-	}
-	b, ok := parse(current)
-	if !ok {
+	a, okA := parse(latest)
+	b, okB := parse(current)
+	if !okA || !okB {
 		return false
 	}
 	for i := range a {
@@ -47,14 +46,6 @@ func newerVersion(latest, current string) bool {
 	return false
 }
 
-// Every page open checks the version; the unauthenticated GitHub API allows only 60
-// requests per IP per hour, so successes are cached for 1 hour and failures for 5
-// minutes to avoid rate limits from multiple tabs or frequent refreshes.
-const (
-	versionCacheTTL     = time.Hour
-	versionFailCacheTTL = 5 * time.Minute
-)
-
 type latestRelease struct {
 	TagName string `json:"tag_name"`
 	HTMLURL string `json:"html_url"`
@@ -64,6 +55,7 @@ type versionCache struct {
 	mu        sync.Mutex
 	release   *latestRelease
 	checkedAt time.Time
+	inFlight  chan struct{}
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
@@ -77,20 +69,40 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// latestRelease caches GitHub release lookups without holding c.mu across network I/O.
 func (s *Server) latestRelease(ctx context.Context) *latestRelease {
 	c := &s.version
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	ttl := versionCacheTTL
-	if c.release == nil {
-		ttl = versionFailCacheTTL
+	for {
+		c.mu.Lock()
+		ttl := versionCacheTTL
+		if c.release == nil {
+			ttl = versionFailCacheTTL
+		}
+		if !c.checkedAt.IsZero() && time.Since(c.checkedAt) < ttl {
+			rel := c.release
+			c.mu.Unlock()
+			return rel
+		}
+		if ch := c.inFlight; ch != nil {
+			c.mu.Unlock()
+			select {
+			case <-ch:
+				continue
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		ch := make(chan struct{})
+		c.inFlight = ch
+		c.mu.Unlock()
+
+		rel := fetchLatestRelease(context.WithoutCancel(ctx))
+		c.mu.Lock()
+		c.release, c.checkedAt, c.inFlight = rel, time.Now(), nil
+		close(ch)
+		c.mu.Unlock()
+		return rel
 	}
-	if !c.checkedAt.IsZero() && time.Since(c.checkedAt) < ttl {
-		return c.release
-	}
-	// The result is shared by all requests, so cancellation of a single browser request does not count as a failure.
-	c.release, c.checkedAt = fetchLatestRelease(context.WithoutCancel(ctx)), time.Now()
-	return c.release
 }
 
 func fetchLatestRelease(ctx context.Context) *latestRelease {

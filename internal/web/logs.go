@@ -1,4 +1,4 @@
-// Log query API and the Server-wide logging entry point: writes to SQLite (for the log page) and process stdout.
+// Log query API and Server-wide logging entry point.
 package web
 
 import (
@@ -11,18 +11,14 @@ import (
 	"github.com/27Aaron/PeraPera/internal/store"
 )
 
-// logf is the single logging entry point for all components in Server.
 func (s *Server) logf(level, source, vid, format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	store.AddLog(s.db, level, source, vid, message)
-	log.Printf("[%s]%s %s", source, aliasPrefix(vid), message)
-}
-
-func aliasPrefix(vid string) string {
 	if vid == "" {
-		return ""
+		log.Printf("[%s] %s", source, message)
+	} else {
+		log.Printf("[%s] %s %s", source, vid, message)
 	}
-	return " " + vid
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +29,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		return
 	case http.MethodGet:
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		logs, err := store.ListLogs(s.db, r.URL.Query().Get("vid"), r.URL.Query().Get("level"), limit)
@@ -42,7 +37,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, logs)
-		return
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, errors.New("不支持的方法"))
 	}

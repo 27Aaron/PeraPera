@@ -9,48 +9,59 @@ import (
 	"sync"
 	"time"
 
+	"github.com/skip2/go-qrcode"
+
 	"github.com/27Aaron/PeraPera/internal/store"
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// sessionTTL is how long a login session is kept in memory: it covers the 5-minute scan
-// window and leaves the frontend enough time to read the final state.
-const sessionTTL = 15 * time.Minute
+const (
+	sessionTTL       = 15 * time.Minute
+	maxLoginSessions = 5
+)
 
-// maxLoginSessions limits concurrently in-flight (unfinished) scan sessions: each session
-// backs a long-polling goroutine against the service, and this caps resource amplification
-// in open-listening mode. Finished sessions are kept until sessionTTL so the frontend can
-// read the final state, but do not occupy a slot; otherwise repeatedly refreshing the QR
-// code or adding several accounts quickly would lock users out for 15 minutes.
-const maxLoginSessions = 5
+var errTooManyLogins = errors.New("登录会话过多,请稍后再试")
 
-// loginSession represents an in-progress QR login; the account identity is unknown before
-// scanning, then located by creds.Vid after confirmation.
 type loginSession struct {
 	confirmURL string
+	qrPNG      []byte
 	status     string // pending | scanned | success | expired | declined | canceled | error
 	errMsg     string
 	creds      *upstream.Credentials
 	createdAt  time.Time
 	cancel     context.CancelFunc
+	ready      chan struct{}
+	readyOnce  sync.Once
 }
 
-// loginManager manages concurrent login sessions: each session runs the scan flow in a
-// background goroutine, and the frontend renders progress by polling session state.
+func (s *loginSession) signalReady() {
+	if s.ready != nil {
+		s.readyOnce.Do(func() { close(s.ready) })
+	}
+}
+
 type loginManager struct {
-	mu       sync.Mutex
-	sessions map[string]*loginSession
-	db       *sql.DB
-	client   *upstream.Client
+	mu        sync.Mutex
+	sessions  map[string]*loginSession
+	db        *sql.DB
+	client    *upstream.Client
+	parentCtx context.Context
+	wg        sync.WaitGroup
 }
 
 func newLoginManager(db *sql.DB, client *upstream.Client) *loginManager {
 	return &loginManager{sessions: map[string]*loginSession{}, db: db, client: client}
 }
 
-// sessionInFlight reports that the scan has no final result yet and its long-poll still holds resources.
 func sessionInFlight(status string) bool {
 	return status == "pending" || status == "scanned"
+}
+
+func (m *loginManager) baseCtx() context.Context {
+	if m.parentCtx != nil {
+		return m.parentCtx
+	}
+	return context.Background()
 }
 
 func (m *loginManager) start() (string, error) {
@@ -59,15 +70,14 @@ func (m *loginManager) start() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(m.baseCtx())
 	sess := &loginSession{
 		status:    "pending",
 		createdAt: time.Now(),
 		cancel:    cancel,
+		ready:     make(chan struct{}),
 	}
 
-	// The slot check and registration must happen under the same lock: releasing before
-	// inserting lets concurrent requests exceed the limit together.
 	m.mu.Lock()
 	inFlight := 0
 	for _, existing := range m.sessions {
@@ -78,12 +88,14 @@ func (m *loginManager) start() (string, error) {
 	if inFlight >= maxLoginSessions {
 		m.mu.Unlock()
 		cancel()
-		return "", errors.New("登录会话过多,请稍后再试")
+		return "", errTooManyLogins
 	}
 	m.sessions[id] = sess
+	m.wg.Add(1)
 	m.mu.Unlock()
 
 	go func() {
+		defer m.wg.Done()
 		defer cancel()
 		creds, err := m.client.Login(ctx, "",
 			func(confirmURL string) { m.setConfirmURL(id, confirmURL) },
@@ -100,59 +112,103 @@ func (m *loginManager) get(id string) (loginSession, bool) {
 	if !ok {
 		return loginSession{}, false
 	}
-	return *sess, true
+	return loginSession{
+		confirmURL: sess.confirmURL, status: sess.status, errMsg: sess.errMsg,
+		creds: sess.creds, createdAt: sess.createdAt,
+	}, true
 }
 
-// waitQR blocks until the QR link is ready (ticket and qrconnect take a few hundred
-// milliseconds of network round trips), or until the session reaches a terminal state or
-// times out. Once ready, the qr_url the caller receives is guaranteed to load.
+// qrPNG returns the cached QR PNG bytes, encoding once on first fetch.
+func (m *loginManager) qrPNG(id string) ([]byte, bool, error) {
+	m.mu.Lock()
+	sess, ok := m.sessions[id]
+	if !ok || sess.confirmURL == "" {
+		m.mu.Unlock()
+		return nil, false, nil
+	}
+	if len(sess.qrPNG) > 0 {
+		png := sess.qrPNG
+		m.mu.Unlock()
+		return png, true, nil
+	}
+	url := sess.confirmURL
+	m.mu.Unlock()
+
+	png, err := qrcode.Encode(url, qrcode.Medium, 360)
+	if err != nil {
+		return nil, true, err
+	}
+	m.mu.Lock()
+	if s, ok := m.sessions[id]; ok && len(s.qrPNG) == 0 {
+		s.qrPNG = png
+	}
+	m.mu.Unlock()
+	return png, true, nil
+}
+
+// waitQR blocks via channel notification until the QR URL is ready, the session finishes,
+// timeout elapses, or ctx cancels (zero polling timers).
 func (m *loginManager) waitQR(ctx context.Context, id string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		sess, ok := m.get(id)
+	m.mu.Lock()
+	sess, ok := m.sessions[id]
+	if !ok {
+		m.mu.Unlock()
+		return errors.New("登录会话不存在")
+	}
+	if sess.ready == nil {
+		sess.ready = make(chan struct{})
+	}
+	readyCh := sess.ready
+	confirmURL, status, errMsg := sess.confirmURL, sess.status, sess.errMsg
+	m.mu.Unlock()
+
+	if confirmURL != "" {
+		return nil
+	}
+	if !sessionInFlight(status) {
+		return errors.New(errMsg)
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-readyCh:
+		s, ok := m.get(id)
 		if !ok {
 			return errors.New("登录会话不存在")
 		}
-		if sess.confirmURL != "" {
+		if s.confirmURL != "" {
 			return nil
 		}
-		switch sess.status {
-		case "pending", "scanned":
-			// The QR code is not ready yet; keep waiting.
-		default:
-			return errors.New(sess.errMsg)
+		if s.errMsg != "" {
+			return errors.New(s.errMsg)
 		}
-		if time.Now().After(deadline) {
-			return errors.New("二维码生成超时")
-		}
-		timer := time.NewTimer(50 * time.Millisecond)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		}
+		return errors.New("二维码生成失败")
+	case <-timer.C:
+		return errors.New("二维码生成超时")
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
 func (m *loginManager) setConfirmURL(id, url string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if sess, ok := m.sessions[id]; ok {
+	sess, ok := m.sessions[id]
+	if ok {
 		sess.confirmURL = url
+		sess.signalReady()
 	}
+	m.mu.Unlock()
 }
 
 func (m *loginManager) setStatus(id, status string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if sess, ok := m.sessions[id]; ok {
 		sess.status = status
 	}
+	m.mu.Unlock()
 }
 
-// finish finalizes a login: persist to the database and mark the final status.
-// All status writes happen under the lock, mutually exclusive with reads in get.
 func (m *loginManager) finish(id string, creds *upstream.Credentials, err error) {
 	m.mu.Lock()
 	sess, ok := m.sessions[id]
@@ -163,32 +219,34 @@ func (m *loginManager) finish(id string, creds *upstream.Credentials, err error)
 
 	fail := func(status, msg string) {
 		m.mu.Lock()
-		defer m.mu.Unlock()
 		sess.status, sess.errMsg = status, msg
-		if status == "error" {
+		sess.signalReady()
+		m.mu.Unlock()
+		if status == "error" && m.db != nil {
 			store.AddLog(m.db, "error", "auth", "", "扫码登录失败: "+msg)
 		}
 	}
 
 	switch {
 	case err == nil:
-		// Accounts are keyed by vid: scanning the same account again idempotently updates the same record.
 		record := &store.Credential{
-			Vid:          creds.Vid,
-			RefreshToken: creds.RefreshToken,
-			DeviceID:     creds.DeviceID,
-			AccessToken:  creds.AccessToken,
+			Vid: creds.Vid, RefreshToken: creds.RefreshToken,
+			DeviceID: creds.DeviceID, AccessToken: creds.AccessToken,
 		}
 		if dbErr := store.Save(m.db, record); dbErr != nil {
 			fail("error", "凭据写入数据库失败: "+dbErr.Error())
 			return
 		}
-		// Credentials were already persisted, so a profile fetch failure does not affect the login result.
 		store.AddLog(m.db, "info", "auth", creds.Vid, "扫码登录成功,凭据已更新")
-		go m.warmDetails(record)
+		m.wg.Add(1)
+		go func() {
+			defer m.wg.Done()
+			m.warmDetails(record)
+		}()
 		m.mu.Lock()
 		sess.status = "success"
 		sess.creds = creds
+		sess.signalReady()
 		m.mu.Unlock()
 	case errors.Is(err, upstream.ErrQRExpired):
 		fail("expired", err.Error())
@@ -201,11 +259,8 @@ func (m *loginManager) finish(id string, creds *upstream.Credentials, err error)
 	}
 }
 
-// warmDetails asynchronously fetches details once after login (user info, membership card,
-// shelf) and caches them so the details page opens instantly the first time. Failures are
-// silent: the frontend "refresh data" action can force a fetch at any time.
 func (m *loginManager) warmDetails(record *store.Credential) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(m.baseCtx(), 30*time.Second)
 	defer cancel()
 	d, err := m.client.Details(ctx, toUpstream(record))
 	if err != nil {
@@ -214,17 +269,25 @@ func (m *loginManager) warmDetails(record *store.Credential) {
 	persistDetails(m.db, record.Vid, d)
 }
 
-// cancel terminates a QR login: after the user closes the dialog or switches to a new QR
-// code, the old session no longer needs to long-poll the service.
 func (m *loginManager) cancel(id string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if sess, ok := m.sessions[id]; ok && sess.cancel != nil {
 		sess.cancel()
 	}
+	m.mu.Unlock()
 }
 
-// gc removes expired sessions, freeing memory and canceling goroutines that are still polling.
+func (m *loginManager) close() {
+	m.mu.Lock()
+	for _, sess := range m.sessions {
+		if sess.cancel != nil {
+			sess.cancel()
+		}
+	}
+	m.mu.Unlock()
+	m.wg.Wait()
+}
+
 func (m *loginManager) gc() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
