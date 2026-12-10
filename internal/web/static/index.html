@@ -8,6 +8,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
   <title>PeraPera</title>
   <link rel="icon" type="image/webp" href="/favicon.webp" />
+  <link rel="preconnect" href="https://gw.alipayobjects.com" crossorigin />
   <script>
     // Set the theme before boot to avoid a light/dark flash; prefer the user's manual choice, then the system setting.
     document.documentElement.dataset.theme =
@@ -21,7 +22,7 @@
     // If the font is not ready before paint, use the system font instead of painting in it and then swapping to JinKai.
     (function () {
       var sample = '400 15px "TsangerJinKai02"';
-      var text = "PeraPera";
+      var text = "PeraPera我的阅读";
       var done = function (ok) {
         if (ok || document.fonts.check(sample, text)) return;
         document.documentElement.classList.add("font-fallback");
@@ -65,9 +66,6 @@
         <span class="nav-icon" data-icon="settings-2"></span><span class="nav-label">推送设置</span><span class="nav-short">推送</span>
       </a>
     </nav>
-    <button id="nav-toggle" class="nav-toggle" title="菜单" aria-label="菜单" aria-expanded="false">
-      <span class="nav-icon" data-icon="menu"></span>
-    </button>
     <div class="sidebar-foot">
       <button id="theme-toggle" class="theme-toggle" title="切换深浅主题" aria-label="切换深浅主题">
         <span class="nav-icon" data-icon="moon"></span><span id="theme-label">深色</span>
