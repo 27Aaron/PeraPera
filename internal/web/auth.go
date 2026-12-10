@@ -91,7 +91,7 @@ func (s *Server) loginMarkResult(ok bool) {
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The login page must render the JinKai font before a session exists, so the font stylesheet cannot be blocked behind login.
-		if r.URL.Path == "/login" || r.URL.Path == "/favicon.png" || r.URL.Path == "/font.css" || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || (s.username == "" && s.password == "") {
+		if r.URL.Path == "/login" || r.URL.Path == "/favicon.webp" || r.URL.Path == "/font.css" || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || (s.username == "" && s.password == "") {
 			next.ServeHTTP(w, r)
 			return
 		}

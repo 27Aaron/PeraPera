@@ -89,7 +89,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /font.css", versionedStatic(sub, "font.css"))
 	mux.HandleFunc("GET /style.css", versionedStatic(sub, "style.css"))
 	mux.HandleFunc("GET /app.js", versionedStatic(sub, "app.js"))
-	mux.HandleFunc("GET /favicon.png", versionedStatic(sub, "favicon.png"))
+	mux.HandleFunc("GET /favicon.webp", versionedStatic(sub, "favicon.webp"))
 	mux.HandleFunc("GET /api/version", s.handleVersion)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
@@ -139,7 +139,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · PeraPera</title>
-<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="icon" type="image/webp" href="/favicon.webp">
 <script>
   // Match the main UI: use the user's saved theme, then fall back to the system preference.
   document.documentElement.dataset.theme =
@@ -190,7 +190,7 @@ button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset
 <body>
 <main class="card">
   <div class="brand">
-    <img src="/favicon.png" alt="">
+    <img src="/favicon.webp" alt="">
     <h1>欢迎回来</h1>
     <p>登录后管理你的阅读账号</p>
   </div>` + errMsg + `
@@ -235,7 +235,7 @@ func (s *Server) handleAppPage(w http.ResponseWriter, r *http.Request) {
 // changes the URL changes, so browsers never reuse an old cache; when the URL is unchanged it
 // can still be cached long-term.
 func versionAssetURLs(html string) string {
-	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.png"} {
+	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.webp"} {
 		html = strings.ReplaceAll(html, `"/`+name+`"`, `"/`+name+`?v=`+assetVersion(name)+`"`)
 	}
 	return html

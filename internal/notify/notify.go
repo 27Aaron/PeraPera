@@ -112,9 +112,9 @@ func Send(ctx context.Context, chType string, params map[string]string, title, b
 	return fmt.Errorf("未知推送类型 %q", chType)
 }
 
-// barkIcon is the icon shown in Bark pushes: the repository favicon served through the
+// barkIcon is the icon shown in Bark pushes: the repository icon served through the
 // jsdelivr CDN, which is directly reachable from mainland China.
-const barkIcon = "https://cdn.jsdelivr.net/gh/27Aaron/PeraPera@main/internal/web/static/favicon.png"
+const barkIcon = "https://cdn.jsdelivr.net/gh/27Aaron/PeraPera@main/internal/web/static/bark-icon.png"
 
 // Bark: POST {server}/{device_key}; the server parameter overrides the self-hosted endpoint.
 func sendBark(ctx context.Context, p map[string]string, title, body string) error {
