@@ -58,7 +58,7 @@ func New(db *sql.DB) *Server {
 	if err != nil {
 		panic(err)
 	}
-	s := &Server{ctx: ctx, cancel: cancel, sessionKey: []byte(key), farms: map[string]*farmSessionHandle{}, weeklyBlocks: map[string]string{}, db: db, client: client, logins: newLoginManager(db, client), username: os.Getenv("WEREAD_USERNAME"), password: os.Getenv("WEREAD_PASSWORD")}
+	s := &Server{ctx: ctx, cancel: cancel, sessionKey: []byte(key), farms: map[string]*farmSessionHandle{}, weeklyBlocks: map[string]string{}, db: db, client: client, logins: newLoginManager(db, client), username: os.Getenv("PERAPERA_USERNAME"), password: os.Getenv("PERAPERA_PASSWORD")}
 	client.OnRefresh = s.persistRefreshed
 	return s
 }

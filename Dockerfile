@@ -20,7 +20,7 @@ RUN apk add --no-cache ca-certificates wget tzdata su-exec \
     && chown perapera:perapera /data
 COPY --from=build /perapera /usr/local/bin/perapera
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-ENV WEREAD_HOST=0.0.0.0 WEREAD_DB=/data/weread.db TZ=Asia/Shanghai
+ENV PERAPERA_HOST=0.0.0.0 PERAPERA_DB=/data/weread.db TZ=Asia/Shanghai
 EXPOSE 8080
 VOLUME ["/data"]
 STOPSIGNAL SIGINT

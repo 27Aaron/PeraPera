@@ -34,7 +34,7 @@ func loadOrCreateSessionKey(db *sql.DB) (string, error) {
 	return key, store.SetSetting(db, sessionKeySetting, key)
 }
 
-// sessionToken 的签章同时涵盖当前账号密码:修改 WEREAD_USERNAME/WEREAD_PASSWORD
+// sessionToken 的签章同时涵盖当前账号密码:修改 PERAPERA_USERNAME/PERAPERA_PASSWORD
 // 并重新启动后,先前签发的会话立即失效,无需等待 7 天过期。
 func (s *Server) sessionToken(expires int64) string {
 	stamp := strconv.FormatInt(expires, 10)
