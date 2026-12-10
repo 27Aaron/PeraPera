@@ -1,4 +1,4 @@
-/* weread-kit Web UI：账号管理、扫码登录、阅读挑战、日志与推送设置。
+/* perapera Web UI：账号管理、扫码登录、阅读挑战、日志与推送设置。
    无框架，原生 fetch；图标来自 lucide.js 提供的 SVG 路径数据。 */
 
 const ICONS = {

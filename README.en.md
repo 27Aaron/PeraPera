@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
+[![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
 
 A self-hosted web console for [WeChat Read (微信读书)](https://weread.qq.com/) accounts. It runs the daily reading challenge on a schedule, claims weekly reading rewards, and sends notifications when a run finishes or fails.
 
@@ -46,7 +46,7 @@ The repository also ships a `compose.yaml`: clone it and run `docker compose up 
 
 ### Prebuilt binaries
 
-Download a build from [Releases](https://github.com/27Aaron/WeRead-Kit/releases). Builds are published for Linux, macOS and Windows, on amd64 and arm64.
+Download a build from [Releases](https://github.com/27Aaron/PeraPera/releases). Builds are published for Linux, macOS and Windows, on amd64 and arm64.
 
 ```bash
 chmod +x perapera-<platform>
@@ -59,17 +59,17 @@ Run or install the program from the flake:
 
 ```bash
 # Run without installing
-nix run github:27Aaron/WeRead-Kit
+nix run github:27Aaron/PeraPera
 
 # Install into the current profile
-nix profile install github:27Aaron/WeRead-Kit
+nix profile install github:27Aaron/PeraPera
 ```
 
 Or add it as an input to your own flake:
 
 ```nix
 {
-  inputs.perapera.url = "github:27Aaron/WeRead-Kit";
+  inputs.perapera.url = "github:27Aaron/PeraPera";
 }
 ```
 

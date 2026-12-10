@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
+[![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
 
 ## 界面预览
 
@@ -42,7 +42,7 @@ docker run -d --name perapera \
 
 ### 下载二进制
 
-从 [Releases](https://github.com/27Aaron/WeRead-Kit/releases) 下载对应平台版本：
+从 [Releases](https://github.com/27Aaron/PeraPera/releases) 下载对应平台版本：
 
 ```bash
 chmod +x perapera-<平台>
@@ -55,17 +55,17 @@ chmod +x perapera-<平台>
 
 ```bash
 # 不安装到系统，直接运行
-nix run github:27Aaron/WeRead-Kit
+nix run github:27Aaron/PeraPera
 
 # 安装到当前 profile
-nix profile install github:27Aaron/WeRead-Kit
+nix profile install github:27Aaron/PeraPera
 ```
 
 也可以将项目作为 flake input 引入你自己的 flake：
 
 ```nix
 {
-  inputs.perapera.url = "github:27Aaron/WeRead-Kit";
+  inputs.perapera.url = "github:27Aaron/PeraPera";
 }
 ```
 
