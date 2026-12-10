@@ -7,8 +7,6 @@ import (
 	"net/http"
 )
 
-// ShelfBook holds the shelf-entry fields we care about; responses also include
-// progress and grouping fields, which can be added as needed.
 type ShelfBook struct {
 	BookID string `json:"bookId"`
 	Title  string `json:"title"`
@@ -22,41 +20,34 @@ type ShelfSync struct {
 	Books []ShelfBook `json:"books"`
 }
 
-// ShelfSync fetches the shelf. It is a mobile endpoint: credentials go in the
-// vid/accessToken headers and no signature is needed.
+// ShelfSync fetches the shelf in a single JSON pass (checking errCode and decoding books together).
 func (c *Client) ShelfSync(ctx context.Context, creds *Credentials) (*ShelfSync, error) {
 	if creds == nil || creds.AccessToken == "" {
 		return nil, fmt.Errorf("凭据不完整,无法获取书架")
 	}
-	headers := versionHeaders()
-	for k, v := range authHeaders(creds) {
-		headers[k] = v
-	}
-	body, status, err := c.getJSON(ctx, BaseURL+"/shelf/sync", headers)
+	body, status, err := c.mobileRaw(ctx, creds, http.MethodGet, "/shelf/sync", nil, "获取书架失败")
 	if err != nil {
-		return nil, fmt.Errorf("获取书架失败: %w", err)
-	}
-	if status == http.StatusUnauthorized {
-		return nil, ErrSessionExpired
+		return nil, err
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("获取书架失败: HTTP %d", status)
 	}
-	if err := checkBusinessCode(body); err != nil {
-		return nil, err
+	var resp struct {
+		errEnvelope
+		Books []ShelfBook `json:"books"`
 	}
-	var shelf ShelfSync
-	if err := json.Unmarshal(body, &shelf); err != nil {
+	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("书架响应解析失败: %w", err)
 	}
-	// Responses may mix in non-book entries such as audiobook albums (no bookId);
-	// filter them out.
-	books := make([]ShelfBook, 0, len(shelf.Books))
-	for _, b := range shelf.Books {
+	if err := resp.errEnvelope.check(); err != nil {
+		return nil, err
+	}
+	// Filter out non-book entries (e.g. audiobook albums with empty bookId) in place.
+	books := resp.Books[:0]
+	for _, b := range resp.Books {
 		if b.BookID != "" {
 			books = append(books, b)
 		}
 	}
-	shelf.Books = books
-	return &shelf, nil
+	return &ShelfSync{Books: books}, nil
 }
