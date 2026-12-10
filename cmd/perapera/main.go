@@ -1,5 +1,6 @@
-// perapera 启动本地 Web 服务,承载账号管理与阅读挑战调度。
-// 所有操作均通过浏览器界面完成,配置经环境变量注入。
+// The server starts the local web service for account management and reading
+// challenge scheduling. All operations go through the browser UI, and
+// configuration is injected via environment variables.
 package main
 
 import (
@@ -20,7 +21,8 @@ import (
 
 func main() {
 	loadDotEnv(".env")
-	// SIGTERM 一并捕获:systemd/裸进程的默认 kill 信号,不捕就跳过优雅退出。
+	// Capture SIGTERM too: it is the default kill signal for systemd and bare
+	// processes, and skipping it would bypass graceful shutdown.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dbPath := os.Getenv("PERAPERA_DB")
@@ -59,8 +61,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "警告: "+msg)
 	}
 	srv := &http.Server{Addr: addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	// Shutdown 一开始 ListenAndServe 就会返回,必须等排空真正结束再收尾,
-	// 否则 in-flight 请求会撞上已关闭的 DB。
+	// ListenAndServe returns as soon as Shutdown starts, so wait for draining to
+	// actually finish before wrapping up; otherwise in-flight requests hit a closed DB.
 	shutdownDone := make(chan struct{})
 	go func() {
 		<-ctx.Done()
@@ -69,7 +71,7 @@ func main() {
 		_ = srv.Shutdown(shutdownCtx)
 		close(shutdownDone)
 	}()
-	fmt.Printf("perapera Web UI: http://%s\n", addr)
+	fmt.Printf("PeraPera Web UI: http://%s\n", addr)
 	listenErr := srv.ListenAndServe()
 	serverFailed := listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed)
 	if serverFailed {
@@ -78,7 +80,8 @@ func main() {
 		<-shutdownDone
 	}
 	if serverFailed {
-		// os.Exit 会跳过 defer:先显式收尾再带非零码退出,让 systemd/docker 能识别失败。
+		// os.Exit skips defers: close resources explicitly, then exit non-zero so
+		// systemd/docker can detect the failure.
 		app.Close()
 		db.Close()
 		os.Exit(1)
@@ -98,7 +101,8 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// loadDotEnv 读取简单的 KEY=VALUE 条目,不覆盖已有环境变量。
+// loadDotEnv reads simple KEY=VALUE entries and does not override existing
+// environment variables.
 func loadDotEnv(path string) {
 	b, err := os.ReadFile(path)
 	if err != nil {
