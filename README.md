@@ -45,8 +45,8 @@ docker run -d --name weread-kit \
 从 [Releases](https://github.com/27Aaron/WeRead-Kit/releases) 下载对应平台版本：
 
 ```bash
-chmod +x weread-kit-<平台>
-./weread-kit-<平台>
+chmod +x perapera-<平台>
+./perapera-<平台>
 ```
 
 ### Nix
@@ -72,9 +72,9 @@ nix profile install github:27Aaron/WeRead-Kit
 ### 从源码运行
 
 ```bash
-go run ./cmd/weread-kit
+go run ./cmd/perapera
 # 或
-go build -o weread-kit ./cmd/weread-kit && ./weread-kit
+go build -o perapera ./cmd/perapera && ./perapera
 ```
 
 需要 Go 1.26+；也可以使用仓库提供的 `nix develop` 环境进行开发。

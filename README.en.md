@@ -49,8 +49,8 @@ The repository also ships a `compose.yaml`: clone it and run `docker compose up 
 Download a build from [Releases](https://github.com/27Aaron/WeRead-Kit/releases). Builds are published for Linux, macOS and Windows, on amd64 and arm64.
 
 ```bash
-chmod +x weread-kit-<platform>
-./weread-kit-<platform>
+chmod +x perapera-<platform>
+./perapera-<platform>
 ```
 
 ### Nix
@@ -76,9 +76,9 @@ Or add it as an input to your own flake:
 ### From source
 
 ```bash
-go run ./cmd/weread-kit
+go run ./cmd/perapera
 # or
-go build -o weread-kit ./cmd/weread-kit && ./weread-kit
+go build -o perapera ./cmd/perapera && ./perapera
 ```
 
 Requires Go 1.26 or later. `nix develop` provides a ready development shell.
