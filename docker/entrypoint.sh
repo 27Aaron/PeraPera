@@ -8,14 +8,14 @@ db_dir=$(dirname "$db_path")
 # 仅调整数据库目录和 SQLite 文件，不递归修改挂载目录里的其他内容。
 if [ "$(id -u)" = 0 ]; then
     mkdir -p "$db_dir"
-    chown weread:weread "$db_dir"
+    chown perapera:perapera "$db_dir"
     for file in "$db_path" "$db_path-wal" "$db_path-shm" "$db_path-journal"; do
         if [ -e "$file" ]; then
-            chown weread:weread "$file"
+            chown perapera:perapera "$file"
             chmod 600 "$file"
         fi
     done
-    exec su-exec weread:weread "$0" "$@"
+    exec su-exec perapera:perapera "$0" "$@"
 fi
 
 mkdir -p "$db_dir"
