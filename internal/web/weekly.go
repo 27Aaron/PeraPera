@@ -16,7 +16,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// weeklyClaimPrefKey 是账号奖励预约在 weread_setting 的键前缀,
+// weeklyClaimPrefKey 是账号奖励预约在 perapera_setting 的键前缀,
 // 值为 {"档位ID": 奖品类型} 的 JSON。
 const weeklyClaimPrefKey = "weekly_claim_pref:"
 

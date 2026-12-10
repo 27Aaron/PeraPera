@@ -15,7 +15,7 @@ func TestOpenInitializesSchemaVersion(t *testing.T) {
 	}
 	defer db.Close()
 	var version int
-	if err := db.QueryRow(`SELECT version FROM weread_schema`).Scan(&version); err != nil {
+	if err := db.QueryRow(`SELECT version FROM perapera_schema`).Scan(&version); err != nil {
 		t.Fatalf("schema version: %v", err)
 	}
 	if version != 1 {
@@ -85,7 +85,7 @@ func TestOpenCreatesOperationalIndexes(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, table := range []string{"weread_reading", "weread_log"} {
+	for _, table := range []string{"perapera_config", "perapera_log"} {
 		rows, err := db.Query(`PRAGMA index_list(` + table + `)`)
 		if err != nil {
 			t.Fatalf("index_list(%s): %v", table, err)
@@ -107,8 +107,8 @@ func TestOpenCreatesOperationalIndexes(t *testing.T) {
 		}
 		rows.Close()
 		for _, name := range map[string][]string{
-			"weread_reading": {"idx_weread_reading_enabled"},
-			"weread_log":     {"idx_weread_log_ts", "idx_weread_log_vid_id"},
+			"perapera_config": {"idx_perapera_config_enabled"},
+			"perapera_log":     {"idx_perapera_log_ts", "idx_perapera_log_vid_id"},
 		}[table] {
 			if !found[name] {
 				t.Errorf("%s missing index %s", table, name)
@@ -180,10 +180,10 @@ func TestMigrationReopenAndFutureVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM weread_schema`).Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM perapera_schema`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("count=%d err=%v", count, err)
 	}
-	if _, err := db.Exec(`UPDATE weread_schema SET version=99`); err != nil {
+	if _, err := db.Exec(`UPDATE perapera_schema SET version=99`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()

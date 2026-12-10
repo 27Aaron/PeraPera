@@ -17,7 +17,7 @@ import (
 
 const webSessionTTL = 7 * 24 * time.Hour
 
-// sessionKeySetting 是会话签名密钥在 weread_setting 表中的键名。
+// sessionKeySetting 是会话签名密钥在 perapera_setting 表中的键名。
 // 密钥跨重启持久,进程重启不再使已登录浏览器失效;
 // 与凭据同库存放,信任域一致,换库文件导致全部会话失效属预期。
 const sessionKeySetting = "web_session_key"

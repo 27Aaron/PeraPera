@@ -16,7 +16,7 @@ type PushChannel struct {
 }
 
 const pushSchema = `
-CREATE TABLE IF NOT EXISTS weread_push_channel (
+CREATE TABLE IF NOT EXISTS perapera_push_channel (
   type       TEXT PRIMARY KEY,
   enabled    INTEGER NOT NULL DEFAULT 0,
   params     TEXT NOT NULL DEFAULT '{}',
@@ -24,11 +24,11 @@ CREATE TABLE IF NOT EXISTS weread_push_channel (
 );`
 
 func ListPushChannels(db *sql.DB) ([]*PushChannel, error) {
-	return queryPushChannels(db, `SELECT type, enabled, params FROM weread_push_channel`)
+	return queryPushChannels(db, `SELECT type, enabled, params FROM perapera_push_channel`)
 }
 
 func ListEnabledPushChannels(db *sql.DB) ([]*PushChannel, error) {
-	return queryPushChannels(db, `SELECT type, enabled, params FROM weread_push_channel WHERE enabled = 1`)
+	return queryPushChannels(db, `SELECT type, enabled, params FROM perapera_push_channel WHERE enabled = 1`)
 }
 
 func queryPushChannels(db *sql.DB, query string) ([]*PushChannel, error) {
@@ -52,7 +52,7 @@ func queryPushChannels(db *sql.DB, query string) ([]*PushChannel, error) {
 
 // GetPushChannel 读取单个渠道配置;没有保存过时返回 ErrNotFound。
 func GetPushChannel(db *sql.DB, chType string) (*PushChannel, error) {
-	row := db.QueryRow(`SELECT type, enabled, params FROM weread_push_channel WHERE type = ?`, chType)
+	row := db.QueryRow(`SELECT type, enabled, params FROM perapera_push_channel WHERE type = ?`, chType)
 	c := &PushChannel{Type: chType}
 	var enabled int
 	err := row.Scan(&c.Type, &enabled, &c.Params)
@@ -83,7 +83,7 @@ func SavePushChannel(db *sql.DB, c *PushChannel) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE weread_push_channel SET enabled = ?, params = ? WHERE type = ?`, boolToInt(c.Enabled), c.Params, c.Type)
+	res, err := tx.Exec(`UPDATE perapera_push_channel SET enabled = ?, params = ? WHERE type = ?`, boolToInt(c.Enabled), c.Params, c.Type)
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func SavePushChannel(db *sql.DB, c *PushChannel) error {
 		return err
 	}
 	if n == 0 {
-		if _, err = tx.Exec(`INSERT INTO weread_push_channel (type, enabled, params, created_at) VALUES (?, ?, ?, ?)`, c.Type, boolToInt(c.Enabled), c.Params, time.Now().Unix()); err != nil {
+		if _, err = tx.Exec(`INSERT INTO perapera_push_channel (type, enabled, params, created_at) VALUES (?, ?, ?, ?)`, c.Type, boolToInt(c.Enabled), c.Params, time.Now().Unix()); err != nil {
 			return err
 		}
 	}

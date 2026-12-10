@@ -16,7 +16,7 @@ import (
 var ErrNotFound = errors.New("账号不存在")
 
 const schema = `
-CREATE TABLE IF NOT EXISTS weread_account (
+CREATE TABLE IF NOT EXISTS perapera_account (
   vid           TEXT PRIMARY KEY,
   refresh_token TEXT NOT NULL,
   device_id     TEXT NOT NULL,
@@ -65,11 +65,11 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS weread_schema (version INTEGER PRIMARY KEY)`); err != nil {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS perapera_schema (version INTEGER PRIMARY KEY)`); err != nil {
 		return err
 	}
 	var version int
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM weread_schema`).Scan(&version); err != nil {
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM perapera_schema`).Scan(&version); err != nil {
 		return err
 	}
 	if version > 1 {
@@ -82,7 +82,7 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	if version == 0 {
-		if _, err := tx.Exec(`INSERT INTO weread_schema(version) VALUES (1)`); err != nil {
+		if _, err := tx.Exec(`INSERT INTO perapera_schema(version) VALUES (1)`); err != nil {
 			return err
 		}
 	}
@@ -102,15 +102,15 @@ func migrateBaseline(db schemaDB) error {
 	}
 	// 补齐当前版本字段，便于从空数据库逐步创建完整结构。
 	for _, column := range []struct{ table, name, def string }{
-		{"weread_account", "remark", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "name", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "avatar", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "user_vid", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "profile", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "card", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "shelf", "TEXT NOT NULL DEFAULT ''"},
-		{"weread_account", "details_cached_at", "INTEGER NOT NULL DEFAULT 0"},
-		{"weread_account", "profile_updated_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"perapera_account", "remark", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "name", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "avatar", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "user_vid", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "profile", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "card", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "shelf", "TEXT NOT NULL DEFAULT ''"},
+		{"perapera_account", "details_cached_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"perapera_account", "profile_updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := ensureColumn(db, column.table, column.name, column.def); err != nil {
 			return err
@@ -149,7 +149,7 @@ func ensureColumn(db schemaDB, table, column, definition string) error {
 	return err
 }
 
-// Credential 是 weread_account 表一行的内存表示。
+// Credential 是 perapera_account 表一行的内存表示。
 type Credential struct {
 	Vid          string
 	RefreshToken string
@@ -183,7 +183,7 @@ func scanCredential(scan func(...any) error) (*Credential, error) {
 }
 
 func Load(db *sql.DB, vid string) (*Credential, error) {
-	row := db.QueryRow(`SELECT `+selectCols+` FROM weread_account WHERE vid = ?`, vid)
+	row := db.QueryRow(`SELECT `+selectCols+` FROM perapera_account WHERE vid = ?`, vid)
 	c, err := scanCredential(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -196,7 +196,7 @@ func Load(db *sql.DB, vid string) (*Credential, error) {
 
 // List 返回全部账号,按创建时间排序。
 func List(db *sql.DB) ([]*Credential, error) {
-	rows, err := db.Query(`SELECT ` + selectCols + ` FROM weread_account ORDER BY created_at`)
+	rows, err := db.Query(`SELECT ` + selectCols + ` FROM perapera_account ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +220,7 @@ func Save(db *sql.DB, c *Credential) error {
 	}
 	now := time.Now().Unix()
 	_, err := db.Exec(`
-		INSERT INTO weread_account (vid, refresh_token, device_id, access_token, remark, rotated_at, created_at)
+		INSERT INTO perapera_account (vid, refresh_token, device_id, access_token, remark, rotated_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(vid) DO UPDATE SET
 			refresh_token = excluded.refresh_token,
@@ -236,7 +236,7 @@ func UpdateTokens(db *sql.DB, vid, accessToken, refreshToken, deviceID string) e
 	if vid == "" || refreshToken == "" || deviceID == "" {
 		return errors.New("凭据字段不完整,拒绝写入")
 	}
-	res, err := db.Exec(`UPDATE weread_account SET access_token = ?, refresh_token = ?, device_id = ?, rotated_at = ? WHERE vid = ?`,
+	res, err := db.Exec(`UPDATE perapera_account SET access_token = ?, refresh_token = ?, device_id = ?, rotated_at = ? WHERE vid = ?`,
 		accessToken, refreshToken, deviceID, time.Now().Unix(), vid)
 	if err != nil {
 		return err
@@ -249,7 +249,7 @@ func UpdateTokens(db *sql.DB, vid, accessToken, refreshToken, deviceID string) e
 
 // UpdateRemark 更新账号备注(界面上的显示名)。
 func UpdateRemark(db *sql.DB, vid, remark string) error {
-	res, err := db.Exec(`UPDATE weread_account SET remark = ? WHERE vid = ?`, remark, vid)
+	res, err := db.Exec(`UPDATE perapera_account SET remark = ? WHERE vid = ?`, remark, vid)
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func Delete(db *sql.DB, vid string) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`DELETE FROM weread_account WHERE vid = ?`, vid)
+	res, err := tx.Exec(`DELETE FROM perapera_account WHERE vid = ?`, vid)
 	if err != nil {
 		return err
 	}
@@ -277,15 +277,15 @@ func Delete(db *sql.DB, vid string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.Exec(`DELETE FROM weread_reading WHERE vid = ?`, vid); err != nil {
+	if _, err := tx.Exec(`DELETE FROM perapera_config WHERE vid = ?`, vid); err != nil {
 		return err
 	}
 	// 历史日志一并清理,避免日志页残留已删除账号的条目。
-	if _, err := tx.Exec(`DELETE FROM weread_log WHERE vid = ?`, vid); err != nil {
+	if _, err := tx.Exec(`DELETE FROM perapera_log WHERE vid = ?`, vid); err != nil {
 		return err
 	}
 	// 账号级设置(如周奖励预约)以 ":<vid>" 结尾,同一账号重新扫码时不应复活旧预约。
-	if _, err := tx.Exec(`DELETE FROM weread_setting WHERE key LIKE '%:' || ?`, vid); err != nil {
+	if _, err := tx.Exec(`DELETE FROM perapera_setting WHERE key LIKE '%:' || ?`, vid); err != nil {
 		return err
 	}
 	return tx.Commit()
