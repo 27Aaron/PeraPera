@@ -1,4 +1,4 @@
-// Package notify 实现推送渠道的发送:Bark、Telegram、Server酱、pushplus。
+// Package notify implements delivery for push channels: Bark, Telegram, ServerChan, and pushplus.
 package notify
 
 import (
@@ -21,7 +21,8 @@ const (
 	TypePushPlus   = "pushplus"
 )
 
-// RequiredParams 返回各渠道必填的参数名,用于保存前校验。
+// RequiredParams returns the required parameter names for a channel, used for validation
+// before saving.
 func RequiredParams(chType string) []string {
 	switch chType {
 	case TypeBark:
@@ -36,12 +37,13 @@ func RequiredParams(chType string) []string {
 	return nil
 }
 
-// ValidType 判断渠道类型是否受支持。
+// ValidType reports whether a channel type is supported.
 func ValidType(chType string) bool {
 	return len(RequiredParams(chType)) > 0
 }
 
-// DefaultParams 返回渠道参数的默认值(Bark 的自建服务端地址),其余渠道无默认项。
+// DefaultParams returns default parameter values (the self-hosted server address for Bark);
+// other channels have no defaults.
 func DefaultParams(chType string) map[string]string {
 	if chType == TypeBark {
 		return map[string]string{"server": "https://api.day.app"}
@@ -51,8 +53,8 @@ func DefaultParams(chType string) map[string]string {
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
 
-// do 检查状态码;Bark/Telegram/Server酱的密钥都在 URL 路径里,
-// *url.Error 会把完整 URL 拼进错误文字,这里剥掉 URL,避免密钥写进日志。
+// do checks the status code. The Bark/Telegram/ServerChan keys live in the URL path, and
+// *url.Error embeds the full URL in its message, so strip the URL to keep keys out of logs.
 func do(req *http.Request) ([]byte, error) {
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -64,8 +66,9 @@ func do(req *http.Request) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// 非 2xx 的 body 里通常带具体原因(key 无效、配额超限),截 2KB 拼进
-		// 错误方便排查;顺带排干 body 让连接可以复用。
+		// A non-2xx body usually carries the concrete reason (invalid key, quota exceeded);
+		// include up to 2 KB in the error to aid troubleshooting. Draining the body also lets
+		// the connection be reused.
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<10))
 		return nil, fmt.Errorf("推送服务返回 HTTP %d %s", resp.StatusCode, strings.TrimSpace(string(detail)))
 	}
@@ -94,7 +97,7 @@ func postForm(ctx context.Context, rawURL string, form url.Values) ([]byte, erro
 	return do(req)
 }
 
-// Send 向指定渠道推送一条消息。
+// Send pushes one message to the given channel.
 func Send(ctx context.Context, chType string, params map[string]string, title, body string) error {
 	switch chType {
 	case TypeBark:
@@ -109,10 +112,11 @@ func Send(ctx context.Context, chType string, params map[string]string, title, b
 	return fmt.Errorf("未知推送类型 %q", chType)
 }
 
-// barkIcon 是 Bark 推送展示的图标:仓库 favicon 走 jsdelivr CDN,国内网络可直连。
+// barkIcon is the icon shown in Bark pushes: the repository favicon served through the
+// jsdelivr CDN, which is directly reachable from mainland China.
 const barkIcon = "https://cdn.jsdelivr.net/gh/27Aaron/PeraPera@main/internal/web/static/favicon.png"
 
-// Bark:POST {server}/{device_key},自建服务端可通过 server 参数覆盖。
+// Bark: POST {server}/{device_key}; the server parameter overrides the self-hosted endpoint.
 func sendBark(ctx context.Context, p map[string]string, title, body string) error {
 	key := strings.TrimSpace(p["device_key"])
 	if key == "" {
@@ -144,7 +148,7 @@ func sendBark(ctx context.Context, p map[string]string, title, body string) erro
 	return nil
 }
 
-// Telegram:Bot API sendMessage。
+// Telegram: Bot API sendMessage.
 func sendTelegram(ctx context.Context, p map[string]string, title, body string) error {
 	token := strings.TrimSpace(p["bot_token"])
 	chatID := strings.TrimSpace(p["chat_id"])
@@ -172,7 +176,7 @@ func sendTelegram(ctx context.Context, p map[string]string, title, body string) 
 	return nil
 }
 
-// Server酱 Turbo:POST {sendkey}.send,消息经微信服务号送达。
+// ServerChan Turbo: POST {sendkey}.send; messages are delivered through the service's account.
 func sendServerChan(ctx context.Context, p map[string]string, title, body string) error {
 	key := strings.TrimSpace(p["send_key"])
 	if key == "" {
@@ -198,7 +202,7 @@ func sendServerChan(ctx context.Context, p map[string]string, title, body string
 	return nil
 }
 
-// pushplus:POST /send,template 用 txt 避免内容被当作 HTML 处理。
+// pushplus: POST /send; the txt template prevents content from being treated as HTML.
 func sendPushPlus(ctx context.Context, p map[string]string, title, body string) error {
 	token := strings.TrimSpace(p["token"])
 	if token == "" {

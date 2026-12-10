@@ -48,7 +48,7 @@ func TestSendBarkRejectsHTTPError(t *testing.T) {
 	}
 }
 
-// 回归:错误文字不得包含 URL 里的密钥,避免写进日志。
+// Regression: the error message must not contain the key from the URL, keeping it out of logs.
 func TestSendErrorDoesNotLeakSecret(t *testing.T) {
 	err := Send(t.Context(), TypeBark, map[string]string{
 		"server":     "http://127.0.0.1:1",
