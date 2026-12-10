@@ -13,7 +13,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// challengeAutoJoinKey 是「自动参与下一期挑战」开关在 weread_setting 的键前缀,
+// challengeAutoJoinKey 是「自动参与下一期挑战」开关在 perapera_setting 的键前缀,
 // 值为 "1"/"0";challengeNotifiedStartKey 记录已推送完成通知的那期挑战 startTime,
 // 用于跨轮去重。challengeJoinBackoff 是报名/查询失败后的冷却时长。
 const (

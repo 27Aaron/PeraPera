@@ -11,7 +11,7 @@ import (
 func UpdateProfile(db *sql.DB, vid, name, avatar, userVid string) error {
 	name = strings.TrimSpace(name)
 	userVid = strings.TrimSpace(userVid)
-	res, err := db.Exec(`UPDATE weread_account
+	res, err := db.Exec(`UPDATE perapera_account
 		SET name = ?, avatar = ?, user_vid = ?, profile_updated_at = ?,
 		    remark = CASE WHEN remark = '' THEN ? ELSE remark END
 		WHERE vid = ?`,
@@ -39,7 +39,7 @@ func SaveDetailsCache(db *sql.DB, vid string, profile, card, shelf []byte) error
 	if len(profile) == 0 && len(card) == 0 && len(shelf) == 0 {
 		return nil
 	}
-	res, err := db.Exec(`UPDATE weread_account SET
+	res, err := db.Exec(`UPDATE perapera_account SET
 			profile = COALESCE(NULLIF(?, ''), profile),
 			card = COALESCE(NULLIF(?, ''), card),
 			shelf = COALESCE(NULLIF(?, ''), shelf),

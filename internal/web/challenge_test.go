@@ -98,7 +98,7 @@ func TestChallengeJoinSuccess(t *testing.T) {
 		t.Fatalf("status = %d, want 200, body = %s", rec.Code, rec.Body.String())
 	}
 	var msg string
-	if err := s.db.QueryRow(`SELECT message FROM weread_log WHERE vid = 'v1' ORDER BY id DESC LIMIT 1`).Scan(&msg); err != nil {
+	if err := s.db.QueryRow(`SELECT message FROM perapera_log WHERE vid = 'v1' ORDER BY id DESC LIMIT 1`).Scan(&msg); err != nil {
 		t.Fatalf("查询审计日志: %v", err)
 	}
 	if !strings.Contains(msg, "21 天阅读挑战") {
