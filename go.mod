@@ -1,4 +1,4 @@
-module github.com/27Aaron/weread-kit
+module github.com/27Aaron/PeraPera
 
 go 1.27.3
 

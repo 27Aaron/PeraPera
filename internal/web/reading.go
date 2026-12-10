@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 type readingConfigBody struct {

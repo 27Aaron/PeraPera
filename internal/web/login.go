@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // sessionTTL 是登录会话在内存中的保留时长:覆盖 5 分钟扫码窗口,

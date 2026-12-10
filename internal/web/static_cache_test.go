@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
+	"github.com/27Aaron/PeraPera/internal/store"
 )
 
 func TestVersionedStaticCache(t *testing.T) {

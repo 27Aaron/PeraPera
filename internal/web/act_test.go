@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // newActServer 构造带活动接口桩的最小 Server,记录每次请求的 cmd/source。

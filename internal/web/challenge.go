@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // challengeAutoJoinKey 是「自动参与下一期挑战」开关在 weread_setting 的键前缀,
