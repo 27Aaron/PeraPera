@@ -3289,7 +3289,7 @@ button {
   width: max-content;
 }
 
-/* 版本号由 .brand-version-wrap 定位在「微信读书」正下方;文字盒预留版本号的
+/* 版本号由 .brand-version-wrap 定位在「PeraPera」正下方;文字盒预留版本号的
    高度,让文字与版本号整体和图标垂直居中,还原 v0.1.7 的观感。 */
 .brand-text {
   margin-bottom: 13px;
