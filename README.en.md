@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
 
-A self-hosted web console for [WeChat Read (微信读书)](https://weread.qq.com/) accounts. It runs the daily reading challenge on a schedule, claims weekly reading rewards, and sends notifications when a run finishes or fails.
+A self-hosted console for reading account management and reading challenge automation. It runs the daily reading challenge on a schedule, claims weekly reading rewards, and sends notifications when a run finishes or fails.
 
 The web console is in Chinese only; menu names below include the Chinese labels.
 
@@ -14,12 +14,12 @@ The web console is in Chinese only; menu names below include the Chinese labels.
 
 ## Features
 
-- **Daily reading challenge**: reads at a set time for a set number of minutes each day. By default it checks first: if you have already read at least 1 minute that day, the run is skipped; otherwise it reads for you (can be turned off). The book list is optional: leave it empty to read a random book from your whole shelf each day, or pick a few books to choose from. You can also start a run by hand, and a run interrupted by a crash resumes on the next start.
+- **Daily reading challenge**: runs at a set time for a set number of minutes each day. It checks first: if you have already read at least 1 minute that day, it skips the run (can be turned off). Leave the book list empty to read a random shelf book, or pick a few books. Runs can also be started manually, and an interrupted run resumes on the next start.
 - **Automatic reward claims**: pick a reward tier and prize once, and the same prize is claimed every week as soon as it is unlocked.
 - **Notifications**: Bark, Telegram, ServerChan (Server酱) and PushPlus, sent when a run completes, is interrupted or fails.
-- **Local account storage**: log in by scanning a QR code with WeChat. Credentials and settings stay in a local SQLite database.
-- **Multiple accounts**: manage several WeChat Read accounts; each has its own reading challenge and reward settings.
-- **Optional password protection**: with a username and password set, the console requires login. Sessions last 7 days, and changing the username or password and restarting signs out every existing session. Cookies are SameSite, and cross-origin requests are rejected.
+- **Local account storage**: log in by scanning a QR code. Credentials and settings stay in a local SQLite database.
+- **Multiple accounts**: manage several accounts; each has its own reading challenge and reward settings.
+- **Optional password protection**: set a console username and password to require login. Sessions last 7 days; changing them and restarting signs out existing sessions. Cookies are SameSite, and cross-origin requests are rejected.
 - **Run log**: filter by account and level to see scheduling, credential renewal, reading reports and notification results.
 - **Web console**: light and dark themes, works on phones.
 
@@ -85,7 +85,7 @@ Requires Go 1.26 or later. `nix develop` provides a ready development shell.
 
 ## Getting started
 
-1. **Add an account**: go to My Accounts (我的账号), click Add Account (添加账户), and scan the QR code with WeChat.
+1. **Add an account**: go to My Accounts (我的账号), click Add Account (添加账户), and scan the QR code.
 2. **Set up the reading challenge**: open Reading Challenge (阅读挑战), optionally pick books, set the daily start time and duration, and save.
 3. **Turn on the schedule**: enable the daily reading switch (每天自动参与阅读挑战).
 4. **Choose rewards**: on My Reading (我的阅读), pick a prize for a reward tier.
@@ -98,7 +98,7 @@ Requires Go 1.26 or later. `nix develop` provides a ready development shell.
 - If you stop a run yourself, it does not resume that day. A crash, restart or abnormal exit resumes it on the next start.
 - When a session expires, the app renews it automatically and saves the new credentials to the database right away. If renewal keeps failing, refresh the account on My Accounts, and scan the QR code again if needed.
 - The daily start time uses the process's time zone. The Docker image defaults to `Asia/Shanghai`. A binary uses the system time zone, so on a UTC server set `TZ=Asia/Shanghai`.
-- Deleting an account removes only local data (credentials, reading settings, run log entries and reward choices). Your WeChat Read account is not affected.
+- Deleting an account removes only local data (credentials, reading settings, run log entries and reward choices). Your upstream account is not affected.
 - Data lives in `data/perapera.db`. Back up the whole `data/` directory, preferably with the service stopped.
 
 ## Configuration
@@ -127,11 +127,6 @@ gofmt -l .
 
 - [Release notes](CHANGELOG.md) (in Chinese)
 
-## References
-
-- [findmover/wxread](https://github.com/findmover/wxread)
-- [teng-lin/weread-omni](https://github.com/teng-lin/weread-omni)
-
 ## Disclaimer
 
-This project is for personal learning and research only. Follow the WeChat Read user agreement and keep usage at a reasonable rate. You are responsible for any account, data or other issues that arise from using this project.
+This project is for personal learning and research only. Follow the upstream service's user agreement and keep usage at a reasonable rate. You are responsible for any account, data or other issues that arise from using this project.

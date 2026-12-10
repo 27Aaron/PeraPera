@@ -5,10 +5,11 @@ import (
 	"time"
 )
 
-// TestWeeklyRewardsTodayReadSeconds 固定用 2026-11-16(周一)..2026-11-22(周日)这一周,
-// 避免依赖运行日期;取值口径见 TodayReadSeconds。
+// TestWeeklyRewardsTodayReadSeconds pins the week of 2026-11-16 (Monday) to
+// 2026-11-22 (Sunday) instead of depending on the run date; see TodayReadSeconds
+// for the selection rules.
 func TestWeeklyRewardsTodayReadSeconds(t *testing.T) {
-	week := []int{60, 120, 0, 300, 30, 0, 600} // 周一..周日
+	week := []int{60, 120, 0, 300, 30, 0, 600} // Monday..Sunday
 	twoWeeks := append([]int{1, 2, 3, 4, 5, 6, 7}, week...)
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
 

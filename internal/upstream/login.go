@@ -11,24 +11,27 @@ import (
 	"time"
 )
 
-// loginOverall 是整个扫码流程的总时限,与参考实现一致(5 分钟)。
+// loginOverall is the overall time limit for the QR login flow, matching the
+// reference implementation (5 minutes).
 const (
 	loginOverall  = 5 * time.Minute
 	pollPerCall   = 65 * time.Second
 	pollIdleDelay = time.Second
 )
 
-// 扫码流程的可识别失败,调用方(如 Web 层)据此向用户展示对应提示。
+// Recognizable failures of the QR flow that callers (e.g. the web layer) surface to users.
 var (
 	ErrQRExpired  = errors.New("二维码已过期,请重新扫码")
-	ErrQRDeclined = errors.New("你在微信中拒绝了授权")
+	ErrQRDeclined = errors.New("授权被拒绝")
 )
 
-// Login 执行完整扫码流程:取票据 → 生成二维码 → 轮询扫码状态 → 用 code 换凭据。
+// Login runs the full QR login flow: fetch a ticket, build the QR code, poll the
+// scan status, then exchange the code for credentials.
 //
-// onQR 收到待扫描的确认链接(由调用方渲染成终端二维码);
-// onStatus 收到"已扫码"等进度提示;两个回调都可为 nil。
-// deviceID 传空则生成新设备 ID;复用旧值可保持同一设备身份。
+// onQR receives the confirmation URL to be scanned (callers render it as a
+// terminal QR code); onStatus receives progress messages such as "scanned".
+// Both callbacks may be nil. Passing an empty deviceID generates a new device
+// ID; reusing an old value keeps the same device identity.
 func (c *Client) Login(ctx context.Context, deviceID string, onQR func(confirmURL string), onStatus func(status string)) (*Credentials, error) {
 	ctx, cancel := context.WithTimeout(ctx, loginOverall)
 	defer cancel()
@@ -88,12 +91,13 @@ func (c *Client) qrConnect(ctx context.Context, ticket *wxTicket) (string, error
 	q.Set("timestamp", ticket.TimeStamp)
 	q.Set("scope", wxScope)
 	q.Set("signature", ticket.Signature)
-	// 这一步打到微信开放平台,参考实现只带 UA,不带其他版本头。
+	// This request goes to the authorization platform; the reference implementation
+	// sends only the UA, without other version headers.
 	body, status, err := c.getJSON(ctx,
 		"https://open.weixin.qq.com/connect/sdk/qrconnect?"+q.Encode(),
 		map[string]string{"User-Agent": userAgent})
 	if err != nil {
-		return "", fmt.Errorf("请求微信 qrconnect 失败: %w", err)
+		return "", fmt.Errorf("请求 qrconnect 失败: %w", err)
 	}
 	var resp struct {
 		ErrCode json.Number `json:"errcode"`
@@ -108,11 +112,11 @@ func (c *Client) qrConnect(ctx context.Context, ticket *wxTicket) (string, error
 	return resp.UUID, nil
 }
 
-// pollForCode 长轮询扫码状态直到用户在微信中确认。
-// 返回值是微信下发的 wx_code,用于换取微信读书凭据。
+// pollForCode long-polls the scan status until the user confirms the scan.
+// It returns the wx_code issued by the authorization platform, used to exchange for service credentials.
 //
-// wx_errcode 语义:408=无变化(服务端保持连接) 404=已扫码 405=已确认
-// 402=二维码过期 403=用户拒绝。
+// wx_errcode values: 408=no change (server holds the connection), 404=scanned,
+// 405=confirmed, 402=QR code expired, 403=user declined.
 func (c *Client) pollForCode(ctx context.Context, uuid string, onStatus func(string)) (string, error) {
 	deadline := time.Now().Add(loginOverall)
 	last := -1
@@ -137,7 +141,8 @@ func (c *Client) pollForCode(ctx context.Context, uuid string, onStatus func(str
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
-			// 单次长轮询的网络抖动不致命,总时限内继续重试。
+			// A single long-poll network blip is not fatal; keep retrying within
+			// the overall deadline.
 			if sleepCtx(ctx, pollIdleDelay) != nil {
 				return "", ctx.Err()
 			}
@@ -163,7 +168,7 @@ func (c *Client) pollForCode(ctx context.Context, uuid string, onStatus func(str
 			return resp.WxCode, nil
 		case 404:
 			if onStatus != nil {
-				onStatus("已扫码,请在微信中确认登录")
+				onStatus("已扫码,请在手机上确认登录")
 			}
 		case 402:
 			return "", ErrQRExpired
@@ -191,10 +196,11 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// exchange 用 wx_code 换取凭据。对应参考实现 qrlogin.ts 的 exchange()。
+// exchange trades wx_code for credentials. Corresponds to exchange() in the
+// reference qrlogin.ts.
 func (c *Client) exchange(ctx context.Context, wxCode, deviceID string) (*Credentials, error) {
 	ts := unixMilli()
-	random := randIntn(1000) // 参考实现取 0..999
+	random := randIntn(1000) // reference implementation draws 0..999
 	creds, err := c.postLogin(ctx, map[string]any{
 		"appFirstInstall": 1,
 		"code":            wxCode,
@@ -230,7 +236,8 @@ func (c *Client) postLogin(ctx context.Context, payload map[string]any) (*Creden
 		return nil, fmt.Errorf("请求 /login 失败: %w", err)
 	}
 	var resp loginResp
-	// 即使解析失败也继续走统一报错,给出服务端原文辅助定位。
+	// Even if parsing fails, fall through to the unified error so the raw server
+	// message aids diagnosis.
 	_ = json.Unmarshal(body, &resp)
 	if status != http.StatusOK || resp.AccessToken == "" {
 		return nil, fmt.Errorf("errCode=%s errMsg=%q (HTTP %d)",

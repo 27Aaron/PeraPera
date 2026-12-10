@@ -1,4 +1,4 @@
-// 「我的阅读」页接口的单测。
+// Unit tests for the "My Reading" page endpoints.
 package web
 
 import (
@@ -14,7 +14,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// newBalanceServer 构造桩化官方接口的最小 Server,按请求路径分支返回。
+// newBalanceServer builds a minimal Server with a stubbed upstream API, branching on the request path.
 func newBalanceServer(t *testing.T, respond func(path string) *http.Response) *Server {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -40,8 +40,9 @@ func getBalance(s *Server, vid string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestAccountBalance 覆盖余额接口的三条路径:小数解析(上游返回如 1.00,
-// 整数解析会直接报错)、上游业务错误、未知账号。
+// TestAccountBalance covers three balance endpoint paths: decimal parsing (upstream returns
+// values like 1.00, which integer parsing would reject), an upstream business error, and an
+// unknown account.
 func TestAccountBalance(t *testing.T) {
 	s := newBalanceServer(t, func(path string) *http.Response {
 		if path != "/pay/balance" {
@@ -66,7 +67,7 @@ func TestAccountBalance(t *testing.T) {
 		t.Fatalf("响应 = %+v, want vid=v1 balance=1 gift_balance=1", b)
 	}
 
-	// 上游业务错误(如参数被拒)→ 502。
+	// Upstream business error (e.g. rejected parameters) maps to 502.
 	s2 := newBalanceServer(t, func(path string) *http.Response {
 		return stubResp(http.StatusOK, `{"errCode":-2003,"errMsg":"bad request"}`)
 	})
@@ -74,15 +75,16 @@ func TestAccountBalance(t *testing.T) {
 		t.Fatalf("业务错误 code = %d, want 502", rec.Code)
 	}
 
-	// 未知账号 → 404,且不触达官方接口。
+	// Unknown account maps to 404 and never reaches the upstream API.
 	if rec := getBalance(s, "ghost"); rec.Code != http.StatusNotFound {
 		t.Fatalf("ghost code = %d, want 404", rec.Code)
 	}
 }
 
-// TestAutoClaimSuppressesRejectedChoice 覆盖调度器对 -2417 的抑制:官方拒绝
-// 某档位的奖品选择后,同一领取窗口内只记一条日志、不再重复请求;
-// 非 -2417 的错误仍逐轮记录。
+// TestAutoClaimSuppressesRejectedChoice covers the scheduler's suppression of -2417: after
+// the service rejects a prize choice for a level, only one log entry is written and no
+// further requests are made within the same claim window; errors other than -2417 are
+// still logged every round.
 func TestAutoClaimSuppressesRejectedChoice(t *testing.T) {
 	queryBody := `{"readdayAwards":[{"awardLevelId":13,"awardStatus":1,"awardChoices":[{"choiceType":1,"awardNum":2}]}],"readtimeAwards":[]}`
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))

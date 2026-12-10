@@ -1,5 +1,5 @@
 {
-  description = "PeraPera - WeRead account management and reading challenge automation";
+  description = "PeraPera - reading account management and reading challenge automation";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

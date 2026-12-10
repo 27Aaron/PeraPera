@@ -1,5 +1,7 @@
-// 网页版阅读上报协议:POST /web/book/read。
-// 签名算法(sg/s)与 appId 生成规则复刻微信读书网页前端,已与社区参考实现逐字对齐,不可改动。
+// Web reading-report protocol: POST /web/book/read.
+// The signing algorithm (sg/s) and appId generation replicate the service's web
+// frontend and are byte-for-byte aligned with the community reference
+// implementation; do not modify them.
 package upstream
 
 import (
@@ -18,11 +20,13 @@ import (
 	"time"
 )
 
-// readSignatureKey 是当前网页接口仍兼容的固定 sg 盐(线上实测已验证):常见响应为
-// {succ:1,synckey:...},不回传 readerToken,此时用它兜底;有 readerToken 时优先用 token。
+// readSignatureKey is the fixed sg salt the web endpoint still accepts (verified
+// against the live service): responses commonly return {succ:1,synckey:...}
+// without a readerToken, in which case this is the fallback; a readerToken,
+// when present, takes precedence.
 const readSignatureKey = "3c5c8717f3daf09iop3423zafeqoi"
 
-// ReaderSession 是一次网页版阅读会话。
+// ReaderSession is one web reading session.
 type ReaderSession struct {
 	Token string
 }
@@ -37,8 +41,8 @@ func sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// getWebAppID 从 User-Agent 确定性推导网页端 appId(wb...h...),
-// 同一个 UA 永远得到同一个 appId,与前端行为一致。
+// getWebAppID deterministically derives the web appId (wb...h...) from the
+// User-Agent; the same UA always yields the same appId, matching frontend behavior.
 func getWebAppID(ua string) string {
 	parts := strings.Split(ua, " ")
 	n := len(parts)
@@ -60,8 +64,9 @@ func getWebAppID(ua string) string {
 	return "wb" + rnd1 + "h" + rnd2
 }
 
-// calcHash 是前端对 bookId/chapterUid 等标识的混淆编码:
-// MD5 头尾 + 按十进制分段转十六进制(数字)或逐字符转十六进制(非数字)。
+// calcHash is the frontend's obfuscated encoding for identifiers such as
+// bookId/chapterUid: MD5 head and tail plus hex chunks, either per decimal
+// segment (digits) or per character (non-digits).
 func calcHash(value string) string {
 	dataMD5 := md5Hex(value)
 	result := dataMD5[:3]
@@ -75,7 +80,7 @@ func calcHash(value string) string {
 			if end > len(value) {
 				end = len(value)
 			}
-			// ParseUint 会丢掉前导零,与 Python int() 行为一致。
+			// ParseUint drops leading zeros, matching Python int().
 			n, err := strconv.ParseUint(value[i:end], 10, 64)
 			if err != nil {
 				n = 0
@@ -106,7 +111,8 @@ func calcHash(value string) string {
 	return result + md5Hex(result)[:3]
 }
 
-// signPayload 对按 key 排序、URL 编码后的全部参数做 SDBM 变体哈希,即参数签名 s。
+// signPayload computes the parameter signature s: an SDBM variant hash over all
+// key-sorted, URL-encoded parameters.
 func signPayload(payload map[string]any) string {
 	keys := make([]string, 0, len(payload))
 	for k := range payload {
@@ -115,7 +121,7 @@ func signPayload(payload map[string]any) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		// 与 Python quote(s, safe='') 对齐:空格编码为 %20 而非 +。
+		// Matches Python quote(s, safe=''): spaces become %20, not +.
 		escaped := strings.ReplaceAll(url.QueryEscape(fmt.Sprint(payload[k])), "+", "%20")
 		parts = append(parts, k+"="+escaped)
 	}
@@ -146,7 +152,7 @@ func readPayload(bookID string, chapterUID, offset, percent int) map[string]any 
 	}
 }
 
-// readInit 建立网页版阅读会话并取得 readerToken。
+// readInit establishes a web reading session and obtains a readerToken.
 func (c *Client) readInit(ctx context.Context, cookie, bookID string, chapterUID, offset, percent int) (*ReaderSession, error) {
 	payload := readPayload(bookID, chapterUID, offset, percent)
 	payload["s"] = signPayload(payload)
@@ -203,7 +209,8 @@ func (c *Client) readInit(ctx context.Context, cookie, bookID string, chapterUID
 	return &ReaderSession{Token: token}, nil
 }
 
-// readHeartbeat 发送一次阅读心跳(rt 秒),返回服务端是否计入(synckey 存在)。
+// readHeartbeat sends one reading heartbeat (rt seconds) and reports whether the
+// server counted it (a synckey is present).
 func (c *Client) readHeartbeat(ctx context.Context, cookie string, session *ReaderSession, bookID string, chapterUID, offset, percent, rt int) (bool, error) {
 	if session == nil || session.Token == "" {
 		return false, errors.New("阅读会话未初始化")
@@ -237,11 +244,12 @@ func (c *Client) readHeartbeat(ctx context.Context, cookie string, session *Read
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return false, fmt.Errorf("阅读上报响应不是 JSON: %w", err)
 	}
-	// 与参考实现一致:带 synckey 才算这次时长被记账。
+	// Matching the reference implementation: only a synckey means this interval
+	// was credited.
 	_, hasSucc := resp["succ"]
 	_, hasSyncKey := resp["synckey"]
 	if !hasSucc && !hasSyncKey {
-		// 大概率会话失效:交给上层续期重试。
+		// Most likely an expired session; let the caller renew and retry.
 		var envelope struct {
 			ErrCode json.Number `json:"errCode"`
 			ErrMsg  string      `json:"errMsg"`
@@ -254,7 +262,8 @@ func (c *Client) readHeartbeat(ctx context.Context, cookie string, session *Read
 	return hasSyncKey, nil
 }
 
-// ChapterUIDs 拉取一本书的章节 UID 列表(网页版接口,供阅读会话推进章节)。
+// ChapterUIDs fetches a book's chapter UID list (web endpoint, used by reading
+// sessions to advance chapters).
 func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int, error) {
 	body, err := json.Marshal(map[string]any{"bookIds": []string{bookID}})
 	if err != nil {
@@ -274,8 +283,9 @@ func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int,
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("章节信息失败: HTTP %d", status)
 	}
-	// 业务码检查不能省:Cookie 已死但网关回 200+errCode -2012 时,
-	// 不检查会把过期静默降级成"只有第 1 章",下游要多绕一轮才触发恢复。
+	// The business-code check is mandatory: when the Cookie is dead but the
+	// gateway returns 200 with errCode -2012, skipping it silently degrades to
+	// "chapter 1 only" and downstream needs an extra round before recovery triggers.
 	if err := checkBusinessCode(data); err != nil {
 		return nil, err
 	}
@@ -303,6 +313,7 @@ func (c *Client) ChapterUIDs(ctx context.Context, cookie, bookID string) ([]int,
 			}
 		}
 	}
-	// 章节列表拿不到时退回第 1 章:阅读上报本身不强制依赖章节真实存在。
+	// Fall back to chapter 1 when the chapter list is unavailable: reading reports
+	// do not strictly require the chapter to exist.
 	return []int{1}, nil
 }

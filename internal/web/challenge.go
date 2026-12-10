@@ -1,4 +1,4 @@
-// 「阅读挑战」页 API:官方挑战赛的进度查询、报名与自动参与。
+// "Reading Challenge" page API: progress query, join, and auto-join for the service's challenges.
 package web
 
 import (
@@ -13,17 +13,19 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// challengeAutoJoinKey 是「自动参与下一期挑战」开关在 perapera_setting 的键前缀,
-// 值为 "1"/"0";challengeNotifiedStartKey 记录已推送完成通知的那期挑战 startTime,
-// 用于跨轮去重。challengeJoinBackoff 是报名/查询失败后的冷却时长。
+// challengeAutoJoinKey is the perapera_setting key prefix for the "auto-join next challenge"
+// switch, value "1"/"0"; challengeNotifiedStartKey records the startTime of the challenge
+// whose completion notification was already sent, for cross-round dedup.
+// challengeJoinBackoff is the cooldown after a failed join/query.
 const (
 	challengeAutoJoinKey      = "challenge_auto_join:"
 	challengeNotifiedStartKey = "challenge_notified_start:"
 	challengeJoinBackoff      = time.Hour
 )
 
-// handleChallengeDetail 返回指定账号的官方挑战赛进度详情(version=v3,
-// challengeList[0] 为进行中的那一场,未报名时为空数组)与自动参与开关。
+// handleChallengeDetail returns the service's challenge progress for the account
+// (version=v3, challengeList[0] is the challenge in progress; an empty array when not
+// joined) and the auto-join switch.
 // GET /api/accounts/{vid}/challenge
 func (s *Server) handleChallengeDetail(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -41,8 +43,9 @@ func (s *Server) handleChallengeDetail(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleChallengeAutoJoin 保存自动参与开关。body: {"enabled":true}
-// 开启后由调度器周期检查:没有进行中的官方挑战时自动报名免费的 21 天挑战。
+// handleChallengeAutoJoin saves the auto-join switch. Body: {"enabled":true}
+// When enabled, the scheduler periodically checks and automatically joins the free 21-day
+// challenge when none is in progress.
 // POST /api/accounts/{vid}/challenge/auto-join
 func (s *Server) handleChallengeAutoJoin(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -76,13 +79,12 @@ func (s *Server) handleChallengeAutoJoin(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": body.Enabled})
 }
 
-// challengeAutoJoinOn 读取账号的自动参与开关。
 func (s *Server) challengeAutoJoinOn(vid string) bool {
 	v, err := store.GetSetting(s.db, challengeAutoJoinKey+vid)
 	return err == nil && v == "1"
 }
 
-// handleChallengeHistory 返回指定账号的往期挑战战绩列表。
+// handleChallengeHistory returns the account's past challenge results.
 // GET /api/accounts/{vid}/challenge/history
 func (s *Server) handleChallengeHistory(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -99,8 +101,9 @@ func (s *Server) handleChallengeHistory(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// handleChallengeJoin 报名免费的 21 天阅读挑战。body: {"challenge_id":"ChallengeLongTermFree"}
-// challenge_id 走白名单:付费挑战需要应用内支付,纯接口报名只会被服务端拒绝。
+// handleChallengeJoin joins the free 21-day reading challenge. Body: {"challenge_id":"ChallengeLongTermFree"}
+// challenge_id is allowlisted: paid challenges require in-app payment, and an API-only join
+// is rejected by the service.
 // POST /api/accounts/{vid}/challenge/join
 func (s *Server) handleChallengeJoin(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -133,8 +136,9 @@ func (s *Server) handleChallengeJoin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// StartChallengeAutoJoinScheduler 启动挑战自动参与循环:启动 1 分钟后首轮,
-// 此后每 5 分钟扫描开启开关的账号。与周奖励调度器同模式,独立成环互不阻塞。
+// StartChallengeAutoJoinScheduler starts the challenge auto-join loop: the first round runs
+// 1 minute after startup, then accounts with the switch enabled are scanned every 5 minutes.
+// Same pattern as the weekly reward scheduler, with its own loop so they do not block each other.
 func (s *Server) StartChallengeAutoJoinScheduler(ctx context.Context) {
 	go func() {
 		select {
@@ -156,8 +160,9 @@ func (s *Server) StartChallengeAutoJoinScheduler(ctx context.Context) {
 	}()
 }
 
-// autoJoinChallenges 执行一轮自动参与:查当前挑战,无进行中的则报名下一期;
-// 检测到挑战完成时推送通知。失败按账号退避,避免每 5 分钟重复打失败请求。
+// autoJoinChallenges runs one auto-join round: query the current challenge and join the next
+// one if none is in progress; push a notification when a challenge completes. Failures back
+// off per account to avoid repeating failed requests every 5 minutes.
 func (s *Server) autoJoinChallenges(ctx context.Context) {
 	accounts, err := store.List(s.db)
 	if err != nil {
@@ -188,7 +193,7 @@ func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
 	}
 	prog, has, err := upstream.ParseChallengeDetail(data)
 	if err != nil {
-		return // 响应形态异常,静默跳过等待下一轮
+		return // malformed response, skip silently until next round
 	}
 	if has {
 		if prog.Status == upstream.ChallengeStatusInProgress {
@@ -198,12 +203,12 @@ func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
 			return
 		}
 	}
-	// 走到这里说明未报名或挑战已结束:报名下一期。
+	// Reaching here means not joined or the challenge ended: join the next one.
 	_, _, err = s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.ChallengeJoin(ctx, creds, upstream.ChallengeLongTermFree)
 	})
 	if errors.Is(err, upstream.ErrChallengeAlreadyJoined) {
-		return // 服务端已有进行中的挑战,本地视图下一轮会追上
+		return // server already has a challenge in progress; the local view catches up next round
 	}
 	if err != nil {
 		s.setChallengeBackoff(vid)
@@ -214,22 +219,24 @@ func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
 	s.notifyFarmResult(vid, "info", "已自动报名 21 天阅读挑战", "检测到没有进行中的官方挑战,已自动报名下一期(免费);勋章与奖励完成后由官方自动发放。")
 }
 
-// pushChallengeDoneAndJoin 检测到 21 天挑战完成时推送通知;开启自动参与的账号
-// 当场报名下一期,「完成 + 已报名」合并为一条推送,报名失败文末注明重试,
-// 由后续常规报名路径补齐。用该期 startTime 去重,同一期只推送一次;
-// 返回 true 表示本轮无需再走常规报名路径。
+// pushChallengeDoneAndJoin pushes a notification when a 21-day challenge completes; accounts
+// with auto-join enabled join the next one immediately, merging "completed + joined" into one
+// push. If joining fails, the message notes that a retry will follow via the regular join
+// path. Dedup by that challenge's startTime, so each challenge is pushed once. Returning true
+// means this round does not need the regular join path.
 func (s *Server) pushChallengeDoneAndJoin(ctx context.Context, vid string, prog upstream.ChallengeProgress) bool {
 	key := challengeNotifiedStartKey + vid
 	start := strconv.FormatInt(prog.StartTime, 10)
 	if v, err := store.GetSetting(s.db, key); err == nil && v == start {
-		return false // 之前已推送过:交回常规流程补齐报名状态
+		return false // already pushed before: hand back to the regular flow to fill in join state
 	}
 	if err := store.SetSetting(s.db, key, start); err != nil {
 		return false
 	}
 	s.logf("info", "reading", vid, "挑战自动参与:21 天阅读挑战已完成,勋章与奖励已发放")
 	if !s.challengeAutoJoinOn(vid) {
-		// 调度器只处理开启自动参与的账号,此分支仅防御:只报完成,不代报名。
+		// The scheduler only processes accounts with auto-join enabled; this branch is
+		// defensive: report completion only, do not join on the user's behalf.
 		s.notifyFarmResult(vid, "info", "21 天阅读挑战完成", "本期挑战已完成,勋章与奖励已由官方发放。")
 		return true
 	}
@@ -250,8 +257,8 @@ func (s *Server) pushChallengeDoneAndJoin(ctx context.Context, vid string, prog 
 	return true
 }
 
-// setChallengeBackoff / challengeBackoffUntil 维护失败退避的内存状态;
-// 重启清零无害,最多多打一次失败请求。
+// setChallengeBackoff / challengeBackoffUntil maintain in-memory failure backoff;
+// resetting on restart is harmless and causes at most one extra failed request.
 func (s *Server) setChallengeBackoff(vid string) {
 	s.challengeMu.Lock()
 	defer s.challengeMu.Unlock()

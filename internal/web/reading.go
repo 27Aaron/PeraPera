@@ -1,4 +1,4 @@
-// 阅读挑战的 API 层:配置读写、立即执行、以及 serve 进程内的每日调度器。
+// Reading challenge API layer: config read/write, run now, and the in-process daily scheduler.
 package web
 
 import (
@@ -19,15 +19,17 @@ type readingConfigBody struct {
 	BookIDs    []string `json:"book_ids"`
 	Minutes    int      `json:"minutes"`
 	RunAt      string   `json:"run_at"`
-	SkipIfRead *bool    `json:"skip_if_read"` // 缺省时沿用已存值,未存过按默认开启处理
+	SkipIfRead *bool    `json:"skip_if_read"` // when omitted, keep the stored value; if never stored, default to on
 }
 
-// readingSkipIfReadKey 是「当天已读过就跳过」开关在 perapera_setting 的键前缀,
-// 值为 "1"/"0";未写入时视为开启(issue #134:仅在当日忘记阅读时才补读)。
+// readingSkipIfReadKey is the perapera_setting key prefix for the "skip if already read
+// today" switch, value "1"/"0"; when unset it counts as on (issue #134: only top up reading
+// on days it was missed).
 const readingSkipIfReadKey = "reading_skip_if_read:"
 
-// todayReadSkipMinSeconds 是「当日已读」的判定门槛,与官方「阅读天数」口径一致
-// (当日阅读 ≥1 分钟记为 1 天):不足 1 分钟视为没读,照常补读,避免打卡缺天。
+// todayReadSkipMinSeconds is the "already read today" threshold, matching the service's
+// reading-day semantics (>=1 minute of reading counts as a day): under a minute counts as
+// unread and triggers a top-up, avoiding missed check-in days.
 const todayReadSkipMinSeconds = 60
 
 func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +70,8 @@ func (s *Server) handleReadingConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		body.BookIDs = ids
-		// 书单允许为空:留空即「每天从书架随机挑一本」,调度与会话启动时实时解析。
+		// An empty book list is allowed: leave it empty to "pick a random book from the shelf
+		// each day", resolved live at scheduling and session start.
 		if err := store.SaveReadingConfig(s.db, &store.ReadingConfig{
 			Vid:     vid,
 			Enabled: body.Enabled,
@@ -114,9 +117,10 @@ func (s *Server) readingSkipIfReadOn(vid string) bool {
 	return true
 }
 
-// todayAlreadyRead 查询账号今天的阅读秒数(weekReadDaysDetail,与官方口径同源)。
-// ok=false 表示无法判定(查询失败或明细缺失):调用方按未读处理(fail-open),
-// 宁可多读不可漏读:工具的本职是保住打卡,不能因判定失败反而漏掉一天。
+// todayAlreadyRead returns the account's reading seconds for today (weekReadDaysDetail, the
+// same source the service uses). ok=false means the state cannot be determined (query failed
+// or detail missing): the caller treats it as unread (fail-open), since it is better to read
+// extra than to miss a day; the tool's job is to preserve the check-in streak.
 func (s *Server) todayAlreadyRead(ctx context.Context, vid string) (int, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -133,9 +137,10 @@ func (s *Server) todayAlreadyRead(ctx context.Context, vid string) (int, bool) {
 	return rw.TodayReadSeconds(time.Now())
 }
 
-// shelfBookIDs 拉取书架的可读书目 ID 列表,供「未选书单」时随机挑一本。
-// 会话过期时自动续期并重试一次,轮换出的凭据经 client.OnRefresh 落库;
-// ShelfSync 已过滤听书专辑等无 bookId 的条目。
+// shelfBookIDs fetches the readable book IDs from the shelf for random selection when no book
+// list is configured. On session expiry it refreshes and retries once; rotated credentials
+// are persisted by client.OnRefresh. ShelfSync already filters out audiobook albums and other
+// entries without a bookId.
 func (s *Server) shelfBookIDs(ctx context.Context, vid string) ([]string, error) {
 	c, err := store.Load(s.db, vid)
 	if err != nil {
@@ -160,7 +165,8 @@ func (s *Server) shelfBookIDs(ctx context.Context, vid string) ([]string, error)
 	return ids, nil
 }
 
-// handleReadingRun 立即执行一次阅读会话(异步),执行状态写库,前端轮询配置接口可见。
+// handleReadingRun starts one reading session immediately (asynchronously); run state is
+// written to the database and visible via the config endpoint the frontend polls.
 func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
 	c, err := store.Load(s.db, vid)
@@ -177,10 +183,11 @@ func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	// 当日有未完成的会话(误停/中断)则续跑,否则开一场新的。
+	// If today has an unfinished session (stopped by mistake or interrupted), resume it;
+	// otherwise start a new one.
 	bookIDs := cfg.BookIDs
 	if len(bookIDs) == 0 {
-		// 未选书单:从书架随机挑一本(实时拉取,保证新书也能选到)。
+		// No book list selected: pick a random book from the shelf (fetched live so newly added books are eligible).
 		ids, err := s.shelfBookIDs(r.Context(), vid)
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, fmt.Errorf("书架获取失败: %w", err))
@@ -230,17 +237,20 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 		return errFarmAlreadyRunning
 	}
 	ctrl := upstream.NewFarmControl()
-	// 会话 ctx 与句柄共享同一个 cancel:「停止」按钮调用它即可终止整场会话,
-	// 包括失败重试的等待期;单次尝试的超时在循环内按剩余进度单独计算。
+	// The session ctx and handle share one cancel: the "Stop" button calls it to terminate
+	// the whole session, including retry waits; each attempt computes its own timeout from
+	// the remaining progress inside the loop.
 	runCtx, runCancel := context.WithCancel(s.ctx)
 	s.farms[vid] = &farmSessionHandle{cancel: runCancel, ctrl: ctrl}
 	s.farmWG.Add(1)
 	s.farmMu.Unlock()
 
 	today := time.Now().Format("2006-01-02")
-	// 书名前置到各类日志与状态文案里,日志页一眼可见当前刷的是哪本书。
+	// Prefix the book title in logs and status text so the log page shows which book is
+	// being read at a glance.
 	book := "《" + s.readingBookTitle(vid, task.BookID) + "》"
-	// 先标记归属日期,防止调度器同日重复触发;手动执行也计入当日。
+	// Mark the date first to prevent the scheduler from triggering again the same day;
+	// manual runs also count for the day.
 	if err := store.SaveReadingRunState(s.db, vid, today, book+"正在阅读…", &store.RunProgress{BookID: task.BookID, Done: task.Done, Total: task.Total}); err != nil {
 		s.farmMu.Lock()
 		delete(s.farms, vid)
@@ -261,9 +271,11 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 			runCancel()
 		}()
 
-		// 会话中途轮换的凭据已由 client.OnRefresh 即时落库。
-		// 会话失败(网络等)自动重试:间隔 5 分钟,最多 2 次,重试期间不打扰推送;
-		// 中断(服务端中途拒绝)可能是风控信号,不重试,保留进度交用户处理。
+		// Credentials rotated mid-session are persisted immediately by client.OnRefresh.
+		// Session failures (network etc.) retry automatically after 5 minutes, at most 2
+		// times, without sending push notifications during retries; an interruption
+		// (mid-session rejection by the service) may be a risk-control signal, so do not
+		// retry and keep progress for the user to handle.
 		const maxRetries = 2
 		var result *upstream.FarmResult
 		var err error
@@ -275,8 +287,9 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 			var next *upstream.Credentials
 			result, next, err = s.client.FarmSession(attemptCtx, attemptCreds, task, func(done, total int, msg string) {
 				heartbeats++
-				// 断点每次心跳(30 秒)落库,粒度 0.5 分钟,供续跑与页面进度;
-				// 日志放宽到约每 5 分钟一条,避免长会话刷爆运行日志留存。
+				// Persist the checkpoint on every heartbeat (30s) at 0.5-minute granularity for
+				// resume and page progress; log about once every 5 minutes to keep long
+				// sessions from flooding the retained run logs.
 				if err := store.SaveReadingRunState(s.db, vid, today, fmt.Sprintf("正在阅读%s%.1f/%d 分钟", book, float64(done)*0.5, total/2), &store.RunProgress{BookID: task.BookID, Done: done, Total: total}); err != nil {
 					s.logf("error", "farm", vid, "阅读进度保存失败: %v", err)
 				}
@@ -286,21 +299,23 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 			}, ctrl)
 			attemptCancel()
 			if next != nil {
-				// 会话中途可能已轮换凭据(经 OnRefresh 落库):重试沿用最新一代,
-				// 不拿开场旧值硬闯可能已被消费的 refreshToken。
+				// Credentials may have rotated mid-session (persisted via OnRefresh): retries
+				// use the latest generation instead of forcing a possibly consumed
+				// refreshToken from the start.
 				attemptCreds = next
 			}
 			if err == nil || retries >= maxRetries || ctrl.Stopped() || runCtx.Err() != nil {
 				break
 			}
 			retries++
-			task.Done = result.Done // 保留已记录进度续跑
+			task.Done = result.Done // keep recorded progress and resume
 			note := fmt.Sprintf("%s会话失败(%s),5 分钟后第 %d/%d 次重试", book, err, retries, maxRetries)
 			s.logf("warn", "farm", vid, "%s", note)
 			_ = store.SaveReadingRunState(s.db, vid, today, note, &store.RunProgress{BookID: task.BookID, Done: task.Done, Total: task.Total})
 			select {
 			case <-runCtx.Done():
-				// 等待期间被停止或服务退出:交由下方既有分支收尾。
+				// Stopped during the wait or service shutdown: fall through to the existing
+				// finalization branches below.
 			case <-time.After(5 * time.Minute):
 			}
 		}
@@ -325,19 +340,21 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 			s.logf("error", "farm", vid, "阅读结果保存失败: %v", err)
 		}
 		s.logf(level, "farm", vid, "%s", status)
-		// 完成与失败时推送通知;用户主动停止的会话不打扰。
+		// Push notifications on completion and failure; sessions stopped by the user are not notified.
 		switch {
 		case ctrl.Stopped():
 		case err != nil:
 			s.notifyFarmResult(vid, "error", "阅读会话失败",
 				fmt.Sprintf("%s自动阅读失败(已重试 %d 次):%v;明日将自动重试", book, retries, err))
 		case result.Err != "":
-			// 断点已在收尾时清除:当日视为结束,再次执行从零计时,文案与行为保持一致。
+			// The checkpoint is cleared during finalization: the day counts as finished, so a
+			// new run starts from zero, matching the message.
 			s.notifyFarmResult(vid, "warn", "阅读中断",
 				fmt.Sprintf("%s记录 %s 后中断:%s;当日任务结束,再次执行将重新计时", book, minutesText, result.Err))
 		default:
 			body := fmt.Sprintf("%s\n已阅读 %s", s.readingBookTitle(vid, task.BookID), minutesText)
-			// 账号勾选了周奖励偏好时,顺手把本周奖励状态并进同一条推送(一次查询)。
+			// When the account has a weekly reward preference, append this week's reward
+			// status to the same push (single query).
 			if reward := s.weeklyRewardSummary(vid); reward != "" {
 				body += "\n\n本周奖励:\n" + reward
 			}
@@ -347,8 +364,9 @@ func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.C
 	return nil
 }
 
-// ResumeInterrupted 在服务启动时仅续跑进程异常退出后留下的当日未完成会话。
-// 用户主动停止或上报失败会清除断点，并视为当日任务结束。
+// ResumeInterrupted resumes only today's unfinished sessions left by an abnormal process exit
+// at service startup. Sessions stopped by the user or reported as failed clear the checkpoint
+// and count as finished for the day.
 func (s *Server) ResumeInterrupted() {
 	cfgs, err := store.ListEnabledReadingConfigs(s.db)
 	if err != nil {
@@ -371,8 +389,9 @@ func (s *Server) ResumeInterrupted() {
 	}
 }
 
-// handleReadingStop 终止进行中的阅读会话。已上报的时长服务端已记账,不会回滚;
-// 当日调度视为已完成,明天到点再跑。
+// handleReadingStop terminates an in-progress reading session. Time already reported is
+// recorded by the service and not rolled back; the day's schedule counts as done and runs
+// again at the scheduled time tomorrow.
 func (s *Server) handleReadingStop(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
 	s.farmMu.Lock()
@@ -387,9 +406,10 @@ func (s *Server) handleReadingStop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"stopped": true})
 }
 
-// StartFarmScheduler 启动每日调度循环:每 30 秒扫描一次启用了阅读挑战的账号,
-// 到达当日执行时间且今天还没跑过的就开一场阅读会话。错过时间点(如进程
-// 中午才启动、计划在凌晨)会在启动后补跑当日场次。
+// StartFarmScheduler starts the daily scheduling loop: every 30 seconds it scans accounts
+// with reading challenges enabled and starts a session when the day's run time has passed and
+// no run has happened yet. Missed times (e.g. the process starts at noon for a schedule in
+// the early morning) are caught up after startup.
 func (s *Server) StartFarmScheduler(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
@@ -418,8 +438,9 @@ func (s *Server) tickFarm(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		// 会话进行中(如跨午夜未收尾)先跳过:触发路径本来就起不来
-		// (errFarmAlreadyRunning),提前跳过省掉每 30 秒一轮的无效查询与日志。
+		// Skip accounts with a session in progress (e.g. one that has not finalized across
+		// midnight): the trigger path would fail anyway (errFarmAlreadyRunning), so skipping
+		// early avoids pointless queries and logs every 30 seconds.
 		if s.farmRunning(cfg.Vid) {
 			continue
 		}
@@ -429,11 +450,13 @@ func (s *Server) tickFarm(ctx context.Context) {
 		if nowHM < cfg.RunAt {
 			continue
 		}
-		// 当日已读判定:已读就不代读,查询失败按未读处理照常执行(fail-open)。
+		// Already-read-today check: if read, do not read on the user's behalf; query failure
+		// counts as unread and proceeds (fail-open).
 		if s.readingSkipIfReadOn(cfg.Vid) {
 			if sec, ok := s.todayAlreadyRead(ctx, cfg.Vid); ok && sec >= todayReadSkipMinSeconds {
 				status := fmt.Sprintf("今日已阅读 %.1f 分钟,跳过自动阅读", float64(sec)/60)
-				// 记下当日已处理,否则每 30 秒扫描都会重复查询与写这条状态。
+				// Mark the day handled; otherwise every 30-second scan repeats the query and
+				// this status write.
 				if err := store.SaveReadingRunState(s.db, cfg.Vid, today, status, nil); err != nil {
 					s.logf("error", "farm", cfg.Vid, "保存调度状态失败: %v", err)
 				}
@@ -443,8 +466,9 @@ func (s *Server) tickFarm(ctx context.Context) {
 		}
 		bookIDs := cfg.BookIDs
 		if len(bookIDs) == 0 {
-			// 未选书单:从书架随机挑一本(每天一换,实时拉取)。
-			// 获取失败/书架为空是持续状态,记下当日已处理,否则每 30 秒扫描都会重复打请求与告警。
+			// No book list selected: pick a random book from the shelf (changes daily, fetched live).
+			// A failed fetch or empty shelf is a persistent state; mark the day handled,
+			// otherwise every 30-second scan repeats the request and warning.
 			ids, err := s.shelfBookIDs(ctx, cfg.Vid)
 			if err != nil || len(ids) == 0 {
 				status := "书架为空,跳过今日调度"
@@ -477,7 +501,6 @@ func (s *Server) tickFarm(ctx context.Context) {
 	}
 }
 
-// resumeNote 续跑时在启动日志里标注断点。
 func resumeNote(done int) string {
 	if done > 0 {
 		return fmt.Sprintf("(续跑,已完成 %.1f 分钟)", float64(done)*0.5)
@@ -485,7 +508,8 @@ func resumeNote(done int) string {
 	return ""
 }
 
-// Close 先结束后台阅读会话，保留断点后再允许调用方关闭数据库。
+// Close ends background reading sessions first, preserves checkpoints, and only then lets the
+// caller close the database.
 func (s *Server) Close() {
 	s.farmMu.Lock()
 	s.closing = true

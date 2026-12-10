@@ -9,8 +9,8 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// TestLoginLimitIgnoresFinishedSessions 在途扫码达到上限时拒绝新会话;
-// 这些会话一旦结束(取消),名额必须释放,不能把已结束的会话占满 15 分钟。
+// TestLoginLimitIgnoresFinishedSessions rejects new sessions once the in-flight scan limit is reached;
+// once those sessions end (are canceled), their slots must be released rather than held for 15 minutes.
 func TestLoginLimitIgnoresFinishedSessions(t *testing.T) {
 	client := upstream.NewClient()
 	client.HTTP.Transport = stubTransport(func(r *http.Request) (*http.Response, error) {

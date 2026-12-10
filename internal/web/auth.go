@@ -17,12 +17,13 @@ import (
 
 const webSessionTTL = 7 * 24 * time.Hour
 
-// sessionKeySetting 是会话签名密钥在 perapera_setting 表中的键名。
-// 密钥跨重启持久,进程重启不再使已登录浏览器失效;
-// 与凭据同库存放,信任域一致,换库文件导致全部会话失效属预期。
+// sessionKeySetting is the key for the session signing key in the perapera_setting table.
+// The key persists across restarts, so restarting the process does not invalidate
+// logged-in browsers; it lives in the same database as credentials (same trust domain), so
+// swapping the database file invalidating all sessions is expected.
 const sessionKeySetting = "web_session_key"
 
-// loadOrCreateSessionKey 取回持久化的会话签名密钥;首次运行时生成并落库。
+// loadOrCreateSessionKey returns the persisted session signing key, generating and storing one on first run.
 func loadOrCreateSessionKey(db *sql.DB) (string, error) {
 	key, err := store.GetSetting(db, sessionKeySetting)
 	if !errors.Is(err, store.ErrNotFound) {
@@ -34,8 +35,9 @@ func loadOrCreateSessionKey(db *sql.DB) (string, error) {
 	return key, store.SetSetting(db, sessionKeySetting, key)
 }
 
-// sessionToken 的签章同时涵盖当前账号密码:修改 PERAPERA_USERNAME/PERAPERA_PASSWORD
-// 并重新启动后,先前签发的会话立即失效,无需等待 7 天过期。
+// The session token signature also covers the current username and password: changing
+// PERAPERA_USERNAME/PERAPERA_PASSWORD and restarting invalidates previously issued
+// sessions immediately, without waiting 7 days for expiry.
 func (s *Server) sessionToken(expires int64) string {
 	stamp := strconv.FormatInt(expires, 10)
 	mac := hmac.New(sha256.New, s.sessionKey)
@@ -49,8 +51,9 @@ func (s *Server) validSession(token string) bool {
 	return ok && err == nil && expires > time.Now().Unix() && hmac.Equal([]byte(token), []byte(s.sessionToken(expires)))
 }
 
-// 登录失败退避:连续失败 3 次起指数加时(5s/10s/20s…封顶 1 分钟),
-// 成功即清零。单用户本地工具,挡住脚本速刷即可,不做按 IP 区分。
+// Login failure backoff: starting with the 3rd consecutive failure, delays grow
+// exponentially (5s/10s/20s... capped at 1 minute) and reset on success. This is a
+// single-user local tool; blocking scripted brute force is enough, so no per-IP tracking.
 const maxLoginBackoff = time.Minute
 
 func (s *Server) loginLocked() bool {
@@ -71,8 +74,10 @@ func (s *Server) loginMarkResult(ok bool) {
 	if s.loginFailures < 3 {
 		return
 	}
-	// 失败次数本身不封顶。直接用 1<<n 再乘 time.Second,溢出后会变成 0 或负数,
-	// 下面的封顶比较对非正数不成立,锁定反而失效。这里逐次翻倍,到封顶即停。
+	// The failure count itself is unbounded. Computing 1<<n * time.Second directly would
+	// overflow to zero or a negative value; the cap comparison below does not hold for
+	// non-positive values, which would disable the lock. Doubling step by step stops at
+	// the cap instead.
 	wait := 5 * time.Second
 	for i := 3; i < s.loginFailures && wait < maxLoginBackoff; i++ {
 		wait *= 2
@@ -85,7 +90,7 @@ func (s *Server) loginMarkResult(ok bool) {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 登录页在拿到会话之前就要画出今楷，字库样式不能被挡在登录后面。
+		// The login page must render the JinKai font before a session exists, so the font stylesheet cannot be blocked behind login.
 		if r.URL.Path == "/login" || r.URL.Path == "/favicon.png" || r.URL.Path == "/font.css" || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || (s.username == "" && s.password == "") {
 			next.ServeHTTP(w, r)
 			return

@@ -1,5 +1,7 @@
 # PeraPera
 
+自托管的阅读账号管理与阅读挑战自动化控制台。
+
 简体中文 | [English](README.en.md)
 
 [![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
@@ -10,12 +12,12 @@
 
 ## 功能
 
-- **自动完成阅读挑战**：每天按指定时间、时长执行阅读任务，默认到点先检查，当天已读过（≥ 1 分钟）就跳过、只在忘记阅读时补读（可关闭）；书单可选：留空则每天从书架随机挑一本，选中则只在所选书里随机；支持手动立即执行和异常后续跑。
-- **自动领取阅读奖励**：选择奖励档位和奖品后，每周奖励达成即自动领取同款奖励。
-- **多渠道推送**：支持 Bark、Telegram、Server酱和 PushPlus，在阅读完成、中断或失败时通知你。
-- **本地账号管理**：微信扫码登录，账号状态和配置保存在本机 SQLite 数据库中。
-- **多账号**：同时管理多个微信读书账号，各账号的阅读挑战与奖励预约独立配置。
-- **登录密码保护**：设置账号密码后，Web 控制台需登录访问；登录会话 7 天有效，修改账号或密码并重启后旧会话立即失效，并使用 SameSite Cookie 与跨源请求保护。
+- **自动完成阅读挑战**：每天按指定时间和时长执行。到点先检查，当天已读满 1 分钟就跳过（可关闭）；书单可留空从书架随机选，也可限定在所选书里；支持手动执行和断点续跑。
+- **自动领取阅读奖励**：选好奖励档位和奖品后，每周达成即自动领取同款奖励。
+- **多渠道推送**：支持 Bark、Telegram、Server酱和 PushPlus，在阅读完成、中断或失败时通知。
+- **本地账号管理**：扫码登录，账号状态和配置保存在本机 SQLite 数据库中。
+- **多账号**：同时管理多个账号，各账号的挑战和奖励设置独立。
+- **登录密码保护**：设置控制台账号密码后，Web 控制台需登录；会话 7 天有效，改账号或密码并重启后失效；Cookie 使用 SameSite，跨源请求会被拒绝。
 - **运行日志**：按账号和级别查看调度、登录续期、阅读上报和推送结果。
 - **Web 控制台**：支持浅色/深色主题和响应式布局。
 
@@ -54,10 +56,10 @@ chmod +x perapera-<平台>
 可直接运行或安装 flake 提供的程序：
 
 ```bash
-# 不安装到系统，直接运行
+# Run without installing
 nix run github:27Aaron/PeraPera
 
-# 安装到当前 profile
+# Install into the current profile
 nix profile install github:27Aaron/PeraPera
 ```
 
@@ -73,7 +75,7 @@ nix profile install github:27Aaron/PeraPera
 
 ```bash
 go run ./cmd/perapera
-# 或
+# or
 go build -o perapera ./cmd/perapera && ./perapera
 ```
 
@@ -81,7 +83,7 @@ go build -o perapera ./cmd/perapera && ./perapera
 
 ## 推荐使用流程
 
-1. **添加账号**：进入“我的账号”，点“添加账户”，微信扫码确认。
+1. **添加账号**：进入“我的账号”，点“添加账户”，扫码确认。
 2. **设置阅读挑战**：进入“阅读挑战”，选择书籍（可选）、每天开始时间和阅读时长，然后保存。
 3. **打开自动执行**：开启“每天自动参与阅读挑战”。
 4. **预约奖励**：进入“我的阅读”，选择达成奖励即可。
@@ -94,7 +96,7 @@ go build -o perapera ./cmd/perapera && ./perapera
 - 用户主动停止任务后，当天不会自动续跑；程序崩溃、重启或异常退出则会在下次启动时恢复。
 - 会话过期时程序会自动尝试续期，续期得到的新凭据会立即写入数据库。持续失败时，在账号页刷新数据，必要时重新扫码。
 - 每天的开始时间按进程所在时区计算。Docker 镜像默认 `Asia/Shanghai`；直接运行二进制时使用系统时区，服务器为 UTC 时请设置 `TZ=Asia/Shanghai`。
-- 删除账号只删除本地数据（凭据、阅读配置、运行日志和奖励预约），不影响微信读书账号本身。
+- 删除账号只删除本地数据（凭据、阅读配置、运行日志和奖励预约），不影响上游账号本身。
 - 数据默认保存在 `data/perapera.db`；备份时请同时备份整个 `data/` 目录，并建议先停止服务。
 
 ## 配置
@@ -123,11 +125,6 @@ gofmt -l .
 
 - [查看版本更新记录](CHANGELOG.md)
 
-## 参考
-
-- [findmover/wxread](https://github.com/findmover/wxread)
-- [teng-lin/weread-omni](https://github.com/teng-lin/weread-omni)
-
 ## 免责声明
 
-本项目仅供个人学习和研究。请遵守微信读书的用户协议，合理控制使用频率。因使用本项目产生的账号、数据或其他问题由使用者自行承担。
+本项目仅供个人学习和研究。请遵守上游服务的使用条款，合理控制使用频率。因使用本项目产生的账号、数据或其他问题由使用者自行承担。

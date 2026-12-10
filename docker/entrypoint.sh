@@ -4,8 +4,9 @@ set -eu
 db_path=${PERAPERA_DB:-/data/perapera.db}
 db_dir=$(dirname "$db_path")
 
-# 绑定挂载会遮住镜像中的 /data 权限；宿主机新目录通常由 Docker 以 root 创建。
-# 仅调整数据库目录和 SQLite 文件，不递归修改挂载目录里的其他内容。
+# A bind mount hides the /data permissions baked into the image, and new host
+# directories are usually created by Docker as root. Only fix the database
+# directory and SQLite files, never other content in the mount recursively.
 if [ "$(id -u)" = 0 ]; then
     mkdir -p "$db_dir"
     chown perapera:perapera "$db_dir"

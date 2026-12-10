@@ -7,8 +7,9 @@
 }: let
   hashes = builtins.fromJSON (builtins.readFile ./hashes.json);
 
-  # 构建只需要 Go 源码与模块定义;文档、截图、CI 配置等一律排除,
-  # 避免无关资源变动导致源码目录与构建产物变化。
+  # Builds only need the Go sources and module definitions; docs, screenshots,
+  # and CI config are excluded so unrelated resource changes do not alter the
+  # source directory or build output.
   root = fetchFromGitHub {
     owner = "27Aaron";
     repo = "PeraPera";
@@ -16,16 +17,18 @@
     hash = hashes.srcHash;
   };
 in
-  # nixpkgs 的 buildGoModule 经 lib.extendMkDerivation 构造,go 是外层
-  # callPackage 参数而非派生属性:在派生属性里写 go 会被静默忽略,
-  # 必须用 .override 替换工具链,否则 go-modules 仍按默认 go 构建。
+  # nixpkgs' buildGoModule is constructed via lib.extendMkDerivation, so go is an
+  # outer callPackage argument rather than a derivation attribute: setting go on
+  # the derivation is silently ignored. The toolchain must be replaced with
+  # .override, or go-modules is still built with the default Go.
   (buildGoModule.override { go = go_1_27; }) {
     pname = "perapera";
     version = hashes.version;
 
-    # 用 runCommand 剪枝而不是 cleanSourceWith:后者会对 fetch 产物的
-    # store 路径做求值期校验,在全新 store 里因 .drv 尚未实现而报
-    # "path ... is not valid"(v0.1.6 发布时的实际故障)。
+    # Prune with runCommand instead of cleanSourceWith: the latter validates the
+    # fetched store path at evaluation time and fails in a fresh store because
+    # the .drv is not yet realised ("path ... is not valid"; the actual failure
+    # when v0.1.6 was released).
     src = runCommand "perapera-src" {} ''
       mkdir -p $out
       cp -r ${root}/cmd ${root}/internal $out/
@@ -42,7 +45,7 @@ in
     ];
 
     meta = with lib; {
-      description = "PeraPera - WeRead account management and reading challenge";
+      description = "PeraPera - reading account management and reading challenge automation";
       homepage = "https://github.com/27Aaron/PeraPera";
       license = licenses.mit;
       mainProgram = "perapera";

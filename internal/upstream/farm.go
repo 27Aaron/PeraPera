@@ -1,5 +1,7 @@
-// 阅读会话:按配置在书架选书,以 30 秒心跳模拟真实阅读推进,
-// 心跳失败时自动续期(网页会话重新桥接 → 移动端凭据刷新)并继续。
+// Reading sessions: pick a book from the shelf per configuration and advance
+// simulated reading with 30-second heartbeats. On heartbeat failure, renew
+// automatically (re-bridge the web session, then refresh mobile credentials if
+// needed) and continue.
 package upstream
 
 import (
@@ -11,13 +13,14 @@ import (
 )
 
 const (
-	farmHeartbeatSeconds    = 30 // 每次心跳间隔与自报时长,服务端按此记 0.5 分钟
-	farmMaxConsecutiveFails = 3  // 连续失败上限,超过则中止会话
+	farmHeartbeatSeconds    = 30 // interval and reported duration per heartbeat; the server credits 0.5 minutes
+	farmMaxConsecutiveFails = 3  // consecutive-failure limit; the session aborts beyond this
 )
 
-// FarmControl 允许外部标记停止一场进行中的阅读会话。
-// 零值不可用,须经 NewFarmControl 创建;可安全并发调用。
-// 停止的实际退出由会话 ctx 取消驱动,这里只负责区分「用户停止」与「异常中断」。
+// FarmControl lets callers mark an in-progress reading session as stopped.
+// The zero value is unusable; create one with NewFarmControl. It is safe for
+// concurrent use. Actual exit is driven by canceling the session ctx; this type
+// only distinguishes a user stop from an abnormal interruption.
 type FarmControl struct {
 	mu      sync.Mutex
 	stopped bool
@@ -27,7 +30,7 @@ func NewFarmControl() *FarmControl {
 	return &FarmControl{}
 }
 
-// Stop 标记会话为用户主动停止。
+// Stop marks the session as stopped by the user.
 func (fc *FarmControl) Stop() {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
@@ -40,8 +43,9 @@ func (fc *FarmControl) Stopped() bool {
 	return fc.stopped
 }
 
-// FarmResult 是一次阅读会话的结果汇总。
-// Done 是本场累计成功记账的心跳数(含续跑起点),时长 = Done * 0.5 分钟。
+// FarmResult summarizes one reading session.
+// Done is the number of successfully credited heartbeats (including the resume
+// offset); duration = Done * 0.5 minutes.
 type FarmResult struct {
 	BookID string
 	Done   int
@@ -51,15 +55,15 @@ type FarmResult struct {
 
 type FarmProgress func(heartbeats, total int, msg string)
 
-// FarmTask 描述一场阅读会话:读哪本书、总共多少次心跳、已完成多少次。
-// Done > 0 即为续跑:接着上次的中断点继续刷。
+// FarmTask describes a reading session: which book, total heartbeats, and how
+// many are already done. Done > 0 means resume from the previous interruption point.
 type FarmTask struct {
 	BookID string
 	Done   int
 	Total  int
 }
 
-// PickBook 从书单里随机挑一本(每天随机刷一本的需求点)。
+// PickBook picks a random book from the list (for the daily random-book use case).
 func PickBook(bookIDs []string) string {
 	if len(bookIDs) == 0 {
 		return ""
@@ -67,7 +71,7 @@ func PickBook(bookIDs []string) string {
 	return bookIDs[randIntn(len(bookIDs))]
 }
 
-// NewFarmTask 按书单与分钟数生成全新任务。
+// NewFarmTask creates a fresh task from a book list and a duration in minutes.
 func NewFarmTask(bookIDs []string, minutes int) FarmTask {
 	if minutes <= 0 {
 		minutes = 30
@@ -75,10 +79,12 @@ func NewFarmTask(bookIDs []string, minutes int) FarmTask {
 	return FarmTask{BookID: PickBook(bookIDs), Total: minutes * 2}
 }
 
-// FarmSession 执行一次阅读会话:从 bookIDs 随机选一本,阅读 minutes 分钟。
-// 会话中途 Cookie 失效会自动续期(重新桥接;必要时刷新移动端凭据)继续刷。
-// 返回的 next 是会话结束时使用的凭据;中途轮换已在刷新当下经 OnRefresh 持久化。
-// ctrl 可为 nil(如 CLI 场景);非 nil 时可由外部标记停止。
+// FarmSession runs one reading session for the given task.
+// If the Cookie expires mid-session it renews automatically (re-bridge, and
+// refresh mobile credentials when needed) and continues.
+// The returned next is the credential in use when the session ended; any
+// rotation was already persisted via OnRefresh at refresh time.
+// ctrl may be nil (e.g. in CLI use); when non-nil, callers can mark a stop.
 func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmTask, onProgress FarmProgress, ctrl *FarmControl) (*FarmResult, *Credentials, error) {
 	if task.BookID == "" {
 		return &FarmResult{Done: task.Done, Total: task.Total}, nil, errors.New("未选择要阅读的书籍")
@@ -101,7 +107,8 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 			chapters, err = c.ChapterUIDs(ctx, cookie, result.BookID)
 		}
 		if errors.Is(err, ErrSessionExpired) {
-			// 第一级续期可能只是「桥接假成功」,需真正刷新凭据再桥接,理由见 initReader。
+			// The first renewal level may only be a "bridge false success"; actually
+			// refresh credentials and bridge again, as explained in initReader.
 			cookie, active, err = c.refreshAndBridge(ctx, active)
 			if err == nil {
 				chapters, err = c.ChapterUIDs(ctx, cookie, result.BookID)
@@ -159,7 +166,8 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 			onProgress(result.Done, task.Total, fmt.Sprintf("已阅读 %.1f 分钟", float64(result.Done)*0.5))
 		}
 
-		// 推进阅读位置:章节内偏移前进,超过章节长度就翻到下一章。
+		// Advance the reading position: move the offset within the chapter; past
+		// the chapter length, turn to the next chapter.
 		offset += 200 + randIntn(400)
 		percent = offset / 18
 		if percent > 99 {
@@ -175,7 +183,8 @@ func (c *Client) FarmSession(ctx context.Context, creds *Credentials, task FarmT
 	return result, active, nil
 }
 
-// readWithRecovery 统一处理阅读心跳的会话恢复，避免各类失败路径出现不一致。
+// readWithRecovery centralizes session recovery for reading heartbeats so the
+// various failure paths behave consistently.
 func (c *Client) readWithRecovery(ctx context.Context, cookie string, active *Credentials, reader *ReaderSession, bookID string, chapterUID, offset, percent int) (bool, string, *Credentials, *ReaderSession, error) {
 	read := func() (bool, error) {
 		return c.readHeartbeat(ctx, cookie, reader, bookID, chapterUID, offset, percent, farmHeartbeatSeconds)
@@ -213,20 +222,24 @@ func (c *Client) readWithRecovery(ctx context.Context, cookie string, active *Cr
 	return hasSync, cookie, active, reader, err
 }
 
-// webSession 获取网页会话 Cookie;移动端凭据过期时先刷新再桥接。
-// 返回的 active 是当前 Cookie 对应的凭据(供续期使用),无轮换时就是入参本身。
+// webSession obtains a web session Cookie; if the mobile credentials are
+// expired, it refreshes first and then bridges. The returned active credential
+// corresponds to the Cookie (for later renewal) and is the input itself when no
+// rotation occurred.
 func (c *Client) webSession(ctx context.Context, creds *Credentials) (string, *Credentials, error) {
 	cookie, err := c.WebCookie(ctx, creds)
 	if err == nil {
-		// 必须返回非 nil 的凭据:中途续期还要拿它重新桥接。
+		// Must return non-nil credentials: mid-session renewal needs them to re-bridge.
 		return cookie, creds, nil
 	}
 	if !errors.Is(err, ErrSessionExpired) {
-		// 桥接失败未必是凭据过期,也重试一次刷新路径。
+		// A failed bridge does not necessarily mean expired credentials, so try
+		// the refresh path once too.
 		next, rerr := c.Refresh(ctx, creds)
 		if rerr != nil {
-			// 续期失败可能是"需要重新扫码"的终态,必须与瞬态桥接错误一起暴露,
-			// 只留后者会误导排查方向。
+			// A failed renewal may be the terminal "rescan required" state; expose
+			// it together with the transient bridge error, since reporting only the
+			// latter would mislead troubleshooting.
 			return "", creds, fmt.Errorf("桥接网页会话失败: %w;续期亦失败: %v", err, rerr)
 		}
 		cookie, err = c.WebCookie(ctx, next)
@@ -246,7 +259,8 @@ func (c *Client) webSession(ctx context.Context, creds *Credentials) (string, *C
 	return cookie, next, nil
 }
 
-// renewSession 心跳中途会话失效时:重新桥接;桥接不动就刷新移动端凭据再桥接。
+// renewSession handles a session dying mid-heartbeat: re-bridge, and if that
+// fails, refresh mobile credentials and bridge again.
 func (c *Client) renewSession(ctx context.Context, active *Credentials, cookie string) (string, *Credentials, error) {
 	if cookie != "" {
 		if renewed, err := c.RenewWebCookie(ctx, cookie); err == nil {
@@ -256,8 +270,9 @@ func (c *Client) renewSession(ctx context.Context, active *Credentials, cookie s
 	return c.webSession(ctx, active)
 }
 
-// refreshAndBridge 刷新移动端凭据,并立即用新凭据建立网页会话。
-// 当桥接接口本身返回成功,但后续鉴权请求拒绝所得 Cookie 时使用。
+// refreshAndBridge refreshes mobile credentials and immediately establishes a
+// web session with them. Used when the bridge endpoint itself succeeds but
+// later authenticated requests reject the resulting Cookie.
 func (c *Client) refreshAndBridge(ctx context.Context, active *Credentials) (string, *Credentials, error) {
 	next, err := c.Refresh(ctx, active)
 	if err != nil {
@@ -270,13 +285,18 @@ func (c *Client) refreshAndBridge(ctx context.Context, active *Credentials) (str
 	return cookie, next, nil
 }
 
-// initReader 建立阅读会话;失败时按「续期现有 Cookie → 刷新移动端凭据重新桥接」两级恢复,
-// 返回的凭据可能已被轮换,调用方须继续沿用。
+// initReader establishes a reading session; on failure it recovers in two levels
+// (renew the existing Cookie, then refresh mobile credentials and re-bridge).
+// The returned credentials may have been rotated, so callers must keep using them.
 //
-// 需要第二级的原因:桥接接口 /web/login/session/init 对已过期的移动端凭据同样返回成功
-// 并下发格式正确的 Cookie(线上实测),第一级 renewSession 拿到的只是后续鉴权必然被拒的
-// 死 Cookie。心跳路径已由 readWithRecovery 覆盖;启动路径此前只有第一级,启动瞬间凭据
-// 恰好已失效时会立即以「会话已过期」结束(实测数秒内失败,且凭据未被轮换)。
+// The second level is needed because the bridge endpoint
+// /web/login/session/init also returns success and issues correctly formatted
+// Cookies for expired mobile credentials (observed against the live service);
+// the first level, renewSession, only obtains a dead Cookie that later
+// authentication always rejects. The heartbeat path is covered by
+// readWithRecovery; the startup path previously had only the first level and
+// ended immediately with "session expired" when credentials happened to be
+// invalid at startup (failure within seconds, without rotating credentials).
 func (c *Client) initReader(ctx context.Context, cookie string, active *Credentials, bookID string, chapterUID, offset, percent int) (string, *Credentials, *ReaderSession, error) {
 	reader, err := c.readInit(ctx, cookie, bookID, chapterUID, offset, percent)
 	if err == nil || !errors.Is(err, ErrSessionExpired) {

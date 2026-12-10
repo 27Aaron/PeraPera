@@ -6,8 +6,9 @@ import (
 	"errors"
 )
 
-// Details 是一次详情聚合采集的结果。
-// Errs 记录单路失败(如网页桥接失败时 user/card 为空),不影响其它路。
+// Details is the result of one aggregated details collection.
+// Errs records per-source failures (e.g. user/card stay empty when web bridging
+// fails) without affecting the other sources.
 type Details struct {
 	User  json.RawMessage
 	Card  json.RawMessage
@@ -15,8 +16,9 @@ type Details struct {
 	Errs  map[string]string
 }
 
-// Details 采集用户信息、会员卡与书架。
-// 任一路会话过期时自动用 refreshToken 续期一次;轮换出的凭据经 OnRefresh 持久化。
+// Details collects user info, membership card, and shelf.
+// If any source reports an expired session, refresh once with refreshToken;
+// rotated credentials are persisted through OnRefresh.
 func (c *Client) Details(ctx context.Context, creds *Credentials) (*Details, error) {
 	if d, expired := c.collectDetails(ctx, creds); !expired {
 		return d, nil
@@ -32,11 +34,12 @@ func (c *Client) Details(ctx context.Context, creds *Credentials) (*Details, err
 	return d, nil
 }
 
-// collectDetails 依序采集三路数据;任一路判定会话过期即返回 expired=true。
+// collectDetails collects the three sources in order; any expired session makes
+// it return expired=true.
 func (c *Client) collectDetails(ctx context.Context, creds *Credentials) (*Details, bool) {
 	d := &Details{Shelf: []ShelfBook{}, Errs: map[string]string{}}
 
-	// 书架:移动端接口,现有凭据直连。
+	// Shelf: mobile endpoint, called directly with the current credentials.
 	shelf, err := c.ShelfSync(ctx, creds)
 	switch {
 	case err == nil:
@@ -47,7 +50,7 @@ func (c *Client) collectDetails(ctx context.Context, creds *Credentials) (*Detai
 		d.Errs["shelf"] = err.Error()
 	}
 
-	// 用户/会员卡:网页版接口,先桥接网页会话。
+	// User/card: web endpoints, so bridge a web session first.
 	cookie, err := c.WebCookie(ctx, creds)
 	switch {
 	case errors.Is(err, ErrSessionExpired):

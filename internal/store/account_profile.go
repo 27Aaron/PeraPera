@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// UpdateProfile 只更新 Web UI 渲染所需的身份字段;备注为空时以昵称填充一次,手动设置的备注不会被覆盖。
+// UpdateProfile updates only the identity fields the web UI needs to render. When remark is
+// empty it is filled from the nickname once; a manually set remark is never overwritten.
 func UpdateProfile(db *sql.DB, vid, name, avatar, userVid string) error {
 	name = strings.TrimSpace(name)
 	userVid = strings.TrimSpace(userVid)
@@ -29,13 +30,14 @@ func UpdateProfile(db *sql.DB, vid, name, avatar, userVid string) error {
 	return nil
 }
 
-// SaveDetailsCache 只持久化界面渲染所需的少量缓存字段;
-// 某一路为空(本次采集失败)时保留旧缓存,避免一次网络抖动清空书架与会员卡。
+// SaveDetailsCache persists only the few cache fields the UI needs to render. When one
+// source is empty because its fetch failed, the previous cache is kept so a network blip
+// does not wipe the shelf and membership card.
 func SaveDetailsCache(db *sql.DB, vid string, profile, card, shelf []byte) error {
 	profile = compactJSON(profile, []string{"userVid", "name", "avatar"})
 	card = compactJSON(card, []string{"startTime", "expiredTime", "expired", "remainTime"})
-	// 三路全空即本次采集全部失败:旧缓存原样保留,时间戳也不能刷新,
-	// 否则详情页会把陈旧数据当"刚拉取"展示。
+	// All three empty means the whole fetch failed: keep the old cache untouched, and do not
+	// refresh the timestamp either, or the details page would show stale data as freshly fetched.
 	if len(profile) == 0 && len(card) == 0 && len(shelf) == 0 {
 		return nil
 	}
@@ -54,7 +56,8 @@ func SaveDetailsCache(db *sql.DB, vid string, profile, card, shelf []byte) error
 	return nil
 }
 
-// compactJSON 从原始 JSON 中摘取指定字段,重新序列化;解析失败时原样返回。
+// compactJSON extracts the given fields from raw JSON and re-serializes them; it returns
+// the input unchanged when parsing fails.
 func compactJSON(raw []byte, fields []string) []byte {
 	var src map[string]any
 	if json.Unmarshal(raw, &src) != nil {

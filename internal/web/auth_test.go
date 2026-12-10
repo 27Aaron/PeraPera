@@ -11,7 +11,8 @@ import (
 	"github.com/27Aaron/PeraPera/internal/store"
 )
 
-// TestSessionToken 验证签名 cookie 的签发与校验:有效放行,篡改/过期/垃圾值拒绝。
+// TestSessionToken verifies issuing and validating signed cookies: valid tokens pass,
+// while tampered, expired, and garbage values are rejected.
 func TestSessionToken(t *testing.T) {
 	s := &Server{sessionKey: []byte("test-key")}
 	valid := s.sessionToken(time.Now().Add(time.Hour).Unix())
@@ -43,7 +44,8 @@ func TestSessionKeyPersistsAcrossRestart(t *testing.T) {
 	}
 }
 
-// TestAuthMiddleware 验证鉴权中间件:页面 302、API 401、带有效 cookie 放行、未配置凭据全放行。
+// TestAuthMiddleware verifies the auth middleware: pages get 302, APIs get 401, a valid
+// cookie passes, and unconfigured credentials bypass auth entirely.
 func TestAuthMiddleware(t *testing.T) {
 	s := &Server{username: "u", password: "p", sessionKey: []byte("k")}
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -77,7 +79,8 @@ func TestAuthMiddleware(t *testing.T) {
 	}
 }
 
-// TestHandleLoginPost 验证正确凭据发签名 cookie 跳首页,错误凭据回登录页。
+// TestHandleLoginPost verifies that correct credentials issue a signed cookie and redirect
+// home, while wrong credentials return to the login page.
 func TestHandleLoginPost(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -109,8 +112,9 @@ func TestHandleLoginPost(t *testing.T) {
 	}
 }
 
-// TestLoginBackoffStaysCapped 连续失败很久也不能把锁定期算成 0、负数或超过 1 分钟。
-// 旧实现用 1<<n * time.Second,溢出后封顶比较失效,脚本可以继续速刷。
+// TestLoginBackoffStaysCapped ensures long failure streaks cannot make the lock duration
+// zero, negative, or longer than 1 minute. The old implementation used 1<<n * time.Second;
+// overflow broke the cap comparison and scripts could keep brute-forcing.
 func TestLoginBackoffStaysCapped(t *testing.T) {
 	s := &Server{}
 	for i := 0; i < 80; i++ {

@@ -54,8 +54,9 @@ jobs:
           elif [[ $EVENT_NAME == push ]]; then
             target=$REF_NAME
           fi
-          # go.mod 工具链要求高于锁定 nixpkgs 时,刷新 nixpkgs 重试一次;
-          # 此时 flake.lock 一并变更,随 hashes.json 进 PR。
+          # If go.mod requires a newer Go toolchain than the pinned nixpkgs,
+          # refresh nixpkgs and retry once; flake.lock then changes as well and
+          # goes into the PR together with hashes.json.
           allow_lock=false
           if ! nix/update.sh ${target:+"$target"}; then
             nix flake update nixpkgs
@@ -138,7 +139,7 @@ jobs:
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.UPDATE_PR_TOKEN || github.token }}
-          # tag 触发时检出的是 detached commit,必须显式指定 base 才能开 PR。
+          # Tag checkouts are detached commits, so base must be set explicitly to open a PR.
           base: main
           author: "Aaron's Bot <155336205+3ayonara@users.noreply.github.com>"
           committer: "Aaron's Bot <155336205+3ayonara@users.noreply.github.com>"
