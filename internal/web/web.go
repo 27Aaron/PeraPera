@@ -134,7 +134,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 · 微信读书</title>
+<title>登录 · PeraPera</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <script>
   // 与主界面一致：优先用户手动选择的主题，其次跟随系统。
