@@ -25,7 +25,7 @@ The web console is in Chinese only; menu names below include the Chinese labels.
 
 ## Quick start
 
-Once running, open <http://127.0.0.1:8080>. Account data is written to `data/weread.db` in the current directory by default.
+Once running, open <http://127.0.0.1:8080>. Account data is written to `data/perapera.db` in the current directory by default.
 
 ### Docker
 
@@ -99,7 +99,7 @@ Requires Go 1.26 or later. `nix develop` provides a ready development shell.
 - When a session expires, the app renews it automatically and saves the new credentials to the database right away. If renewal keeps failing, refresh the account on My Accounts, and scan the QR code again if needed.
 - The daily start time uses the process's time zone. The Docker image defaults to `Asia/Shanghai`. A binary uses the system time zone, so on a UTC server set `TZ=Asia/Shanghai`.
 - Deleting an account removes only local data (credentials, reading settings, run log entries and reward choices). Your WeChat Read account is not affected.
-- Data lives in `data/weread.db`. Back up the whole `data/` directory, preferably with the service stopped.
+- Data lives in `data/perapera.db`. Back up the whole `data/` directory, preferably with the service stopped.
 
 ## Configuration
 
@@ -109,7 +109,7 @@ Copy `.env.example` to `.env`, or set environment variables:
 | --- | --- | --- |
 | `PERAPERA_HOST` | `127.0.0.1` | Listen address; use `0.0.0.0` in a container |
 | `PERAPERA_PORT` | `8080` | Web port |
-| `PERAPERA_DB` | `data/weread.db` | SQLite database path |
+| `PERAPERA_DB` | `data/perapera.db` | SQLite database path |
 | `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
 | `PERAPERA_PASSWORD` | empty | Console login password |
 | `TZ` | system time zone (`Asia/Shanghai` in the image) | Time zone used for the daily schedule |
