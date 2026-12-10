@@ -64,10 +64,12 @@ func TestRefreshCoalescesConcurrentRequests(t *testing.T) {
 	}
 }
 
-// TestRefreshHandsLatestGenerationToStaleCaller 校验单飞缓存的代际语义:
-// 持有已被消费的更旧代际的调用方直接拿回最新一代,不再打 /login
-// (旧 refreshToken 重复消费可能被服务端拒绝甚至整链作废);
-// 手里就是最新一代的调用方属于正常到期续期,照常发起真实刷新。
+// TestRefreshHandsLatestGenerationToStaleCaller verifies the generation
+// semantics of the single-flight cache: callers holding an older, already
+// consumed generation get the latest one back without another /login call
+// (reusing an old refreshToken may be rejected or invalidate the whole chain);
+// callers already holding the latest generation are doing a normal expiry
+// renewal and trigger a real refresh.
 func TestRefreshHandsLatestGenerationToStaleCaller(t *testing.T) {
 	var calls atomic.Int32
 	client := NewClient()
@@ -90,7 +92,8 @@ func TestRefreshHandsLatestGenerationToStaleCaller(t *testing.T) {
 		t.Fatalf("first = %#v", first)
 	}
 
-	// 同一份已被消费的旧凭据再次刷新:交还最新一代,不发请求。
+	// Refreshing the same consumed old credentials again returns the latest
+	// generation without issuing a request.
 	again, err := client.Refresh(ctx, stale)
 	if err != nil {
 		t.Fatalf("Refresh(stale): %v", err)
@@ -102,7 +105,7 @@ func TestRefreshHandsLatestGenerationToStaleCaller(t *testing.T) {
 		t.Fatalf("stale caller got %#v, want latest generation %#v", again, first)
 	}
 
-	// 手里是最新一代:正常续期路径,发起真实刷新。
+	// Holding the latest generation means a normal renewal; issue a real refresh.
 	next, err := client.Refresh(ctx, first)
 	if err != nil {
 		t.Fatalf("Refresh(latest): %v", err)
@@ -157,8 +160,9 @@ func TestRenewWebCookieMergesRotatedCookie(t *testing.T) {
 	}
 }
 
-// TestRefreshReusesResultForStaleCredentials 涵盖「上一次刷新已结束,另一个调用方
-// 仍持有旧凭据」的情形:应直接沿用结果,而不是再用已被轮换掉的 refreshToken 请求一次。
+// TestRefreshReusesResultForStaleCredentials covers the case where the previous
+// refresh has finished but another caller still holds old credentials: it should
+// reuse the result instead of issuing another request with a rotated refreshToken.
 func TestRefreshReusesResultForStaleCredentials(t *testing.T) {
 	var calls atomic.Int32
 	var persisted []*Credentials
@@ -187,15 +191,16 @@ func TestRefreshReusesResultForStaleCredentials(t *testing.T) {
 	}
 }
 
-// TestRefreshPersistsEvenIfCallerCancels 验证调用方中途取消时,已送出的刷新仍会完成并落库:
-// 服务端可能已轮换 refreshToken,丢掉结果就只能重新扫码。
+// TestRefreshPersistsEvenIfCallerCancels verifies that when the caller cancels
+// midway, an in-flight refresh still completes and is persisted: the server may
+// have rotated refreshToken, and losing the result would force a rescan.
 func TestRefreshPersistsEvenIfCallerCancels(t *testing.T) {
 	persisted := make(chan *Credentials, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	client := NewClient()
 	client.OnRefresh = func(next *Credentials) { persisted <- next }
 	client.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		cancel() // 请求已到达服务端后,调用方断开
+		cancel() // caller disconnects after the request reached the server
 		if err := r.Context().Err(); err != nil {
 			return nil, err
 		}

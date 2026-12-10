@@ -1,5 +1,6 @@
-// 网页版接口桥接:用移动端凭据(vid/accessToken/refreshToken)换取网页会话 Cookie,
-// 再以 Cookie 调用仅网页版提供的接口(用户信息、会员卡)。
+// Web API bridging: exchange mobile credentials (vid/accessToken/refreshToken)
+// for a web session Cookie, then call web-only endpoints (user info, membership
+// card) with that Cookie.
 package upstream
 
 import (
@@ -19,8 +20,8 @@ const (
 	webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
-// RenewWebCookie 续期现有网页会话。成功时合并服务端返回的 Set-Cookie，
-// 保留未被轮换的 wr_vid/wr_rt。
+// RenewWebCookie renews an existing web session. On success it merges the
+// server's Set-Cookie headers, retaining any wr_vid/wr_rt that were not rotated.
 func (c *Client) RenewWebCookie(ctx context.Context, cookie string) (string, error) {
 	if cookie == "" {
 		return "", fmt.Errorf("网页 Cookie 为空")
@@ -71,8 +72,9 @@ func (c *Client) RenewWebCookie(ctx context.Context, cookie string) (string, err
 }
 
 func mergeWebCookies(cookie string, updates []*http.Cookie) string {
-	// 每次合并使用独立 jar，账号之间不共享 Cookie。统一 Domain 后避免
-	// host-only 与域 Cookie 同名共存；jar 负责 Path、Secure 和过期删除。
+	// Each merge uses its own jar, so accounts never share Cookies. Normalizing
+	// the Domain avoids host-only and domain Cookies coexisting under the same
+	// name; the jar handles Path, Secure, and expiry deletion.
 	jar, _ := cookiejar.New(nil)
 	u, _ := url.Parse(webBaseURL + "/web/book/read")
 	req := &http.Request{Header: http.Header{"Cookie": []string{cookie}}}
@@ -107,8 +109,9 @@ func mergeWebCookies(cookie string, updates []*http.Cookie) string {
 	return strings.Join(out, "; ")
 }
 
-// WebCookie 用移动端凭据调 /web/login/session/init 换取网页会话。
-// 服务端通过 set-cookie 下发 wr_vid / wr_skey / wr_rt,拼成 Cookie 串返回。
+// WebCookie exchanges mobile credentials at /web/login/session/init for a web
+// session. The server sends wr_vid / wr_skey / wr_rt via set-cookie, which are
+// joined into a Cookie string and returned.
 func (c *Client) WebCookie(ctx context.Context, creds *Credentials) (string, error) {
 	if creds == nil || creds.AccessToken == "" || creds.RefreshToken == "" {
 		return "", fmt.Errorf("凭据不完整,无法桥接网页会话")
@@ -144,7 +147,8 @@ func (c *Client) WebCookie(ctx context.Context, creds *Credentials) (string, err
 		return "", fmt.Errorf("桥接网页会话失败: HTTP %d", resp.StatusCode)
 	}
 
-	// 桥接失败最常见的原因是移动端凭据过期(-2012),交给上层走续期重试。
+	// The most common bridge failure is expired mobile credentials (-2012); let
+	// the caller renew and retry.
 	var envelope struct {
 		ErrCode json.Number `json:"errCode"`
 		ErrMsg  string      `json:"errMsg"`
@@ -177,14 +181,14 @@ func (c *Client) WebCookie(ctx context.Context, creds *Credentials) (string, err
 	return cookie, nil
 }
 
-// WebUserInfo 查询用户信息(网页版接口)。
+// WebUserInfo queries user info (web endpoint).
 func (c *Client) WebUserInfo(ctx context.Context, cookie, vid string) (json.RawMessage, error) {
 	q := url.Values{}
 	q.Set("userVid", vid)
 	return c.webGet(ctx, "/web/user", q, cookie)
 }
 
-// WebMemberCard 查询会员卡信息(网页版接口)。
+// WebMemberCard queries membership card info (web endpoint).
 func (c *Client) WebMemberCard(ctx context.Context, cookie string) (json.RawMessage, error) {
 	q := url.Values{}
 	q.Set("pf", "ios")

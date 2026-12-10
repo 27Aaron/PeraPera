@@ -10,12 +10,15 @@ import (
 	"testing"
 )
 
-// readerTestCalls 统计各接口调用次数,并模拟两点线上实测行为:
+// readerTestCalls counts calls per endpoint and simulates two behaviors observed
+// against the live service:
 //
-//   - 桥接接口 /web/login/session/init 不校验凭据新鲜度:任何 skey 都返回 200 并下发 wr_skey;
-//     但只有 skey 为 fresh-access 时下发的 Cookie 才真正可用,其余都是「死 Cookie」。
-//   - /web/book/read 只在拿到可用 Cookie 时才接受请求:阅读会话初始化返回 readerToken,
-//     心跳返回 succ/synckey;死 Cookie 一律 HTTP 401。
+//   - The bridge endpoint /web/login/session/init does not check credential
+//     freshness: any skey gets 200 and a wr_skey; but only the Cookie issued for
+//     skey "fresh-access" is actually usable, the rest are dead Cookies.
+//   - /web/book/read accepts requests only with a usable Cookie: session init
+//     returns readerToken, heartbeats return succ/synckey; dead Cookies always
+//     get HTTP 401.
 type readerTestCalls struct {
 	bridge   atomic.Int32
 	renewal  atomic.Int32
@@ -65,7 +68,7 @@ func (n *readerTestCalls) transport(t *testing.T) roundTripFunc {
 				"Set-Cookie": []string{"wr_vid=v1; Path=/", "wr_skey=" + skey + "; Path=/"},
 			}), nil
 		case "/web/login/renewal":
-			// 续用现有 Cookie 救不回来。
+			// Renewing the existing Cookie cannot save it.
 			n.renewal.Add(1)
 			return unauthorized(), nil
 		case "/login":
@@ -79,7 +82,8 @@ func (n *readerTestCalls) transport(t *testing.T) roundTripFunc {
 				return unauthorized(), nil
 			}
 			raw, _ := io.ReadAll(r.Body)
-			// rt 是心跳专有字段(readPayload 不含),据此区分初始化与心跳。
+			// rt is heartbeat-only (readPayload does not include it), which
+			// distinguishes init from heartbeat.
 			if strings.Contains(string(raw), `"rt"`) {
 				n.beat.Add(1)
 				return ok(`{"succ":1,"synckey":"synckey"}`, nil), nil
@@ -92,9 +96,11 @@ func (n *readerTestCalls) transport(t *testing.T) roundTripFunc {
 	}
 }
 
-// TestFarmSessionRecoversFromExpiredCredentialsAtStartup 复现「启动瞬间凭据已失效」
-// (预热失败或隔夜失效时会真实发生):桥接对过期凭据同样返回成功,第一级续期只拿到
-// 死 Cookie,修复前 FarmSession 会立即以「会话已过期」结束。背景详见 initReader 注释。
+// TestFarmSessionRecoversFromExpiredCredentialsAtStartup reproduces credentials
+// that expired right at startup (which really happens after a failed warm-up or
+// overnight expiry): the bridge also succeeds for expired credentials, the first
+// renewal level only gets a dead Cookie, and before the fix FarmSession ended
+// immediately with "session expired". See the initReader comment for background.
 func TestFarmSessionRecoversFromExpiredCredentialsAtStartup(t *testing.T) {
 	var calls readerTestCalls
 	client := NewClient()
@@ -121,8 +127,8 @@ func TestFarmSessionRecoversFromExpiredCredentialsAtStartup(t *testing.T) {
 	}
 }
 
-// TestFarmSessionKeepsCredentialsWhenSessionIsAlive 凭据有效时不应触发任何续期,
-// 避免无谓的 refreshToken 轮换。
+// TestFarmSessionKeepsCredentialsWhenSessionIsAlive checks that valid
+// credentials trigger no renewal, avoiding pointless refreshToken rotation.
 func TestFarmSessionKeepsCredentialsWhenSessionIsAlive(t *testing.T) {
 	var calls readerTestCalls
 	client := NewClient()

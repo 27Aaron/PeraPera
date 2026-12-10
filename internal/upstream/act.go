@@ -1,5 +1,7 @@
-// 体验卡活动:官方通过 /act/sendinfinite 不定期赠送体验卡天数(如热门书单、飙升榜)。
-// 查询与领取共用一个端点,靠 cmd 区分;各活动的参数组合不同,见活动注册表。
+// Trial-card activities: the service occasionally gifts trial-card days through
+// /act/sendinfinite (e.g. hot lists and soaring charts). Query and claim share
+// one endpoint and are distinguished by cmd; each activity takes a different
+// parameter combination, as listed in the activity registry.
 package upstream
 
 import (
@@ -10,23 +12,25 @@ import (
 	"net/url"
 )
 
-// SendInfiniteActivity 描述一个送体验卡活动及其查询/领取参数组合。
+// SendInfiniteActivity describes a trial-card giveaway activity and its
+// query/claim parameter combination.
 type SendInfiniteActivity struct {
-	Name   string // 展示名(日志与通知用)
-	Type   string // type 参数(查询始终需要)
-	Source string // source 参数,活动的唯一标识
-	// 领取时是否也带 type/guestAllow:热门书单需要(缺 type 报 -2003),飙升榜不带。
+	Name   string // display name (used in logs and notifications)
+	Type   string // type parameter (always required for queries)
+	Source string // source parameter; uniquely identifies the activity
+	// Whether claiming also sends type/guestAllow: hot lists need it (missing
+	// type yields -2003), soaring does not.
 	ReceiveWithType bool
 }
 
-// SendInfiniteActivities 是已知的送卡活动清单。
+// SendInfiniteActivities lists the known card-giveaway activities.
 var SendInfiniteActivities = []SendInfiniteActivity{
 	{Name: "热门书单", Type: "hotlist", Source: "hotlist_infinite", ReceiveWithType: true},
 	{Name: "飙升榜", Type: "soaring", Source: "soaring", ReceiveWithType: false},
 }
 
-// SendInfiniteState 兼容两个活动的响应字段:hotlist 用 received/day,
-// soaring 用 canReceive/hadReceived/sendDays。
+// SendInfiniteState covers the response fields of both activities: hotlist uses
+// received/day, soaring uses canReceive/hadReceived/sendDays.
 type SendInfiniteState struct {
 	Day         int `json:"day"`
 	Received    int `json:"received"`
@@ -35,7 +39,7 @@ type SendInfiniteState struct {
 	SendDays    int `json:"sendDays"`
 }
 
-// Claimable 判断当前是否可领。
+// Claimable reports whether a reward can currently be claimed.
 func (s SendInfiniteState) Claimable() bool {
 	if s.Received == 0 && s.Day > 0 {
 		return true
@@ -43,7 +47,7 @@ func (s SendInfiniteState) Claimable() bool {
 	return s.CanReceive == 1
 }
 
-// Days 返回本次活动赠送的天数。
+// Days returns the number of days gifted by this activity.
 func (s SendInfiniteState) Days() int {
 	if s.Day > 0 {
 		return s.Day
@@ -51,8 +55,8 @@ func (s SendInfiniteState) Days() int {
 	return s.SendDays
 }
 
-// sendInfinite 调 /act/sendinfinite。cmd=query 查询,receive 领取。
-// 会话过期返回 ErrSessionExpired,由调用方续期后重试。
+// sendInfinite calls /act/sendinfinite; cmd=query queries and receive claims.
+// An expired session returns ErrSessionExpired so callers can refresh and retry.
 func (c *Client) sendInfinite(ctx context.Context, creds *Credentials, act SendInfiniteActivity, cmd string) (json.RawMessage, error) {
 	q := url.Values{}
 	q.Set("cmd", cmd)
@@ -82,7 +86,7 @@ func (c *Client) sendInfinite(ctx context.Context, creds *Credentials, act SendI
 	return json.RawMessage(data), nil
 }
 
-// SendInfiniteQuery 查询活动状态(是否已领、可领天数)。
+// SendInfiniteQuery queries activity state (whether already claimed, claimable days).
 func (c *Client) SendInfiniteQuery(ctx context.Context, creds *Credentials, act SendInfiniteActivity) (SendInfiniteState, error) {
 	var state SendInfiniteState
 	data, err := c.sendInfinite(ctx, creds, act, "query")
@@ -95,8 +99,9 @@ func (c *Client) SendInfiniteQuery(ctx context.Context, creds *Credentials, act 
 	return state, nil
 }
 
-// SendInfiniteReceive 领取活动赠送的体验卡天数。无可领时服务端返回
-// 业务错误(如 -2038),调用方按"无可领"处理。
+// SendInfiniteReceive claims the trial-card days gifted by an activity. When
+// nothing is claimable the server returns a business error (e.g. -2038), which
+// callers should treat as "nothing to claim".
 func (c *Client) SendInfiniteReceive(ctx context.Context, creds *Credentials, act SendInfiniteActivity) (json.RawMessage, error) {
 	return c.sendInfinite(ctx, creds, act, "receive")
 }

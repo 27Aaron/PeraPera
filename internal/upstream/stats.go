@@ -1,4 +1,4 @@
-// 阅读数据查询:书币余额。
+// Reading data queries: book-coin balance.
 package upstream
 
 import (
@@ -8,9 +8,10 @@ import (
 	"net/http"
 )
 
-// PayBalance 查询书币余额(balance 正常余额,giftBalance 赠币)。
-// 参数为官方 App 固定组合,缺失会被 -2003 拒绝。
-// 会话过期返回 ErrSessionExpired。
+// PayBalance queries the book-coin balance (balance for regular coins,
+// giftBalance for gifted ones). The parameters are the official app's fixed
+// combination; missing ones are rejected with -2003. An expired session
+// returns ErrSessionExpired.
 func (c *Client) PayBalance(ctx context.Context, creds *Credentials) (json.RawMessage, error) {
 	headers := versionHeaders()
 	for k, v := range authHeaders(creds) {

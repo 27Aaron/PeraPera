@@ -1,5 +1,7 @@
-// 官方阅读挑战:进度查询、可参与列表与免费挑战报名。
-// challengeId 是字符串;免费挑战(如 21 天)不在 list 里,报名用固定 ID 直调 join。
+// Official reading challenges: progress queries, available challenges, and free
+// challenge enrollment. challengeId is a string; free challenges (e.g. the
+// 21-day one) are not in the list, so enrollment calls join directly with a
+// fixed ID.
 package upstream
 
 import (
@@ -10,17 +12,20 @@ import (
 	"net/http"
 )
 
-// ChallengeLongTermFree 是长期免费的 21 天阅读挑战的固定 challengeId:
-// 21 天内累计阅读满 targetTime(10 小时)即挑战成功,勋章与奖励由服务端自动发放。
+// ChallengeLongTermFree is the fixed challengeId of the long-running free 21-day
+// reading challenge: accumulating targetTime (10 hours) of reading within 21
+// days completes it, and the server automatically grants the badge and rewards.
 const ChallengeLongTermFree = "ChallengeLongTermFree"
 
-// ErrChallengeAlreadyJoined 表示账号已在一场挑战中(join 返回 errcode -2904)。
+// ErrChallengeAlreadyJoined indicates the account is already in a challenge
+// (join returns errcode -2904).
 var ErrChallengeAlreadyJoined = errors.New("已参与官方挑战赛")
 
-// ChallengeDetail 查询官方阅读挑战的当前进度详情(报名中的那一场)。
-// version=v3 返回 challengeList 数组,未报名时为空;
-// 早前用的 scene=1 实为签到接口,数据恒为空壳,已弃用。
-// 会话过期返回 ErrSessionExpired,由调用方续期后重试。
+// ChallengeDetail queries the current progress of an official reading challenge
+// (the one enrolled). version=v3 returns a challengeList array, empty when not
+// enrolled; the earlier scene=1 was actually a check-in endpoint that always
+// returned an empty shell and is deprecated. An expired session returns
+// ErrSessionExpired so callers can refresh and retry.
 func (c *Client) ChallengeDetail(ctx context.Context, creds *Credentials) (json.RawMessage, error) {
 	headers := versionHeaders()
 	for k, v := range authHeaders(creds) {
@@ -42,8 +47,8 @@ func (c *Client) ChallengeDetail(ctx context.Context, creds *Credentials) (json.
 	return json.RawMessage(data), nil
 }
 
-// ChallengeList 列出官方挑战赛的可参与项目。
-// 会话过期返回 ErrSessionExpired,由调用方续期后重试。
+// ChallengeList lists the official challenges available to join.
+// An expired session returns ErrSessionExpired so callers can refresh and retry.
 func (c *Client) ChallengeList(ctx context.Context, creds *Credentials) (json.RawMessage, error) {
 	headers := versionHeaders()
 	for k, v := range authHeaders(creds) {
@@ -65,8 +70,9 @@ func (c *Client) ChallengeList(ctx context.Context, creds *Credentials) (json.Ra
 	return json.RawMessage(data), nil
 }
 
-// ChallengeHistory 查询往期挑战战绩列表(每场的起止时间、结果与全站数据)。
-// 会话过期返回 ErrSessionExpired,由调用方续期后重试。
+// ChallengeHistory queries past challenge results (each run's start/end time,
+// outcome, and site-wide data). An expired session returns ErrSessionExpired so
+// callers can refresh and retry.
 func (c *Client) ChallengeHistory(ctx context.Context, creds *Credentials) (json.RawMessage, error) {
 	headers := versionHeaders()
 	for k, v := range authHeaders(creds) {
@@ -88,11 +94,14 @@ func (c *Client) ChallengeHistory(ctx context.Context, creds *Credentials) (json
 	return json.RawMessage(data), nil
 }
 
-// ChallengeJoin 报名官方挑战赛。仅免费挑战可走此接口;付费挑战(如
-// readchallenge4/5)需应用内支付,服务端会以 -2003 拒绝纯 challengeId 报名。
-// 已在挑战中返回 ErrChallengeAlreadyJoined;会话过期返回 ErrSessionExpired。
-// 注意:错误信封是 errcode/errmsg(小写),与 weekly/exchange 的 errCode 不同;
-// Go 的 json 解析大小写不敏感,统一用小写 tag 即可覆盖两种拼写。
+// ChallengeJoin enrolls in an official challenge. Only free challenges can use
+// this endpoint; paid challenges (e.g. readchallenge4/5) require in-app payment,
+// and the server rejects enrollment by challengeId alone with -2003. Returns
+// ErrChallengeAlreadyJoined when already in a challenge and ErrSessionExpired
+// when the session has expired.
+// Note: the error envelope uses errcode/errmsg (lowercase), unlike errCode in
+// weekly/exchange; Go's JSON unmarshaling is case-insensitive, so lowercase tags
+// cover both spellings.
 func (c *Client) ChallengeJoin(ctx context.Context, creds *Credentials, challengeID string) (json.RawMessage, error) {
 	headers := versionHeaders()
 	for k, v := range authHeaders(creds) {
@@ -106,7 +115,8 @@ func (c *Client) ChallengeJoin(ctx context.Context, creds *Credentials, challeng
 	if status == http.StatusUnauthorized {
 		return nil, ErrSessionExpired
 	}
-	// -2904(已参与)在 200 与非 200 响应里都可能出现,先于状态码判断。
+	// -2904 (already joined) can appear in both 200 and non-200 responses, so
+	// check it before the status code.
 	if code, _ := joinErrcode(data); code == "-2904" {
 		return nil, ErrChallengeAlreadyJoined
 	}
@@ -122,7 +132,7 @@ func (c *Client) ChallengeJoin(ctx context.Context, creds *Credentials, challeng
 	return json.RawMessage(data), nil
 }
 
-// joinErrcode 解析 join 的错误信封;无 errcode 字段时 code 为空串。
+// joinErrcode parses join's error envelope; code is empty when errcode is absent.
 func joinErrcode(data []byte) (code, msg string) {
 	var env struct {
 		ErrCode json.Number `json:"errcode"`
@@ -134,16 +144,18 @@ func joinErrcode(data []byte) (code, msg string) {
 	return env.ErrCode.String(), env.ErrMsg
 }
 
-// 挑战状态枚举(detail 响应的 status 字段,与 App 端 ChallengeStatus 对应)。
+// Challenge status enum (the status field in the detail response, matching the
+// app's ChallengeStatus).
 const (
-	ChallengeStatusNone       = 0 // 未报名
-	ChallengeStatusInProgress = 1 // 进行中
-	ChallengeStatusSucceeded  = 2 // 已完成
-	ChallengeStatusFailed     = 3 // 已失败/已结束
+	ChallengeStatusNone       = 0 // not enrolled
+	ChallengeStatusInProgress = 1 // in progress
+	ChallengeStatusSucceeded  = 2 // completed
+	ChallengeStatusFailed     = 3 // failed/ended
 )
 
-// ChallengeProgress 是 detail 响应中当前挑战的进度摘要,供调度器判断
-// 报名与通知时机;前端展示仍用原始 JSON,不走这个结构。
+// ChallengeProgress is a summary of the current challenge from the detail
+// response, used by the scheduler to decide when to enroll and notify; the UI
+// still renders the raw JSON rather than this struct.
 type ChallengeProgress struct {
 	ID        string `json:"id"`
 	Status    int    `json:"status"`
@@ -153,8 +165,9 @@ type ChallengeProgress struct {
 	ReadTime  int    `json:"readTime"`
 }
 
-// ParseChallengeDetail 从 detail(version=v3)响应中取当前挑战进度;
-// ok=false 表示未报名任何挑战(challengeList 为空)。
+// ParseChallengeDetail extracts the current challenge progress from a
+// detail (version=v3) response; ok=false means no challenge is enrolled
+// (challengeList is empty).
 func ParseChallengeDetail(data []byte) (p ChallengeProgress, ok bool, err error) {
 	var resp struct {
 		ChallengeList []ChallengeProgress `json:"challengeList"`

@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-// 期望值由参考实现(Python)直接计算得出,用于校验 Go 移植与原始算法的一致性。
+// Expected values were computed directly by the reference implementation
+// (Python) to verify that the Go port matches the original algorithm.
 const webUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 func TestCalcHashMatchesReference(t *testing.T) {

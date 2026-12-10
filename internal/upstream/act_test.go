@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// captureSendInfinite 记录请求查询串并按活动返回对应响应。
+// captureSendInfinite records request query strings and returns per-activity responses.
 func captureSendInfinite(t *testing.T, responses map[string]string) (*Client, func() []string) {
 	t.Helper()
 	var queries []string
@@ -94,7 +94,7 @@ func TestSendInfiniteReceiveParams(t *testing.T) {
 	}
 }
 
-// TestSendInfiniteUnauthorized 映射为会话过期。
+// TestSendInfiniteUnauthorized checks that 401 maps to an expired session.
 func TestSendInfiniteUnauthorized(t *testing.T) {
 	client := NewClient()
 	client.HTTP.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
