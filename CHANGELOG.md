@@ -2,12 +2,21 @@
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-10
+
+> 本版本包含破坏性变更：配置前缀、数据库文件、会话 Cookie 与 Docker/Nix 名称已更新，旧数据不会自动迁移。升级前请更新配置并重新部署。
+
 ### 🔒 安全
 
 - 登录失败锁定只延迟错误的密码尝试，正确密码始终可以登录：未认证请求无法再通过反复失败把控制台锁死
 - 未设置密码时只接受回环名称与 IP 形式的 `Host`，防止恶意网页通过 DNS 重绑定读取账号与推送配置；其他名称需显式放行
 - 登录失败日志不再按请求逐条写入（锁定期间尤其明显），避免未认证请求刷掉真实日志
 - HTTP 服务增加请求读取超时，慢速发送的请求体无法长期占用连接
+
+### ⚡️ 优化
+
+- 统一各页标题行、空状态卡片与日志页布局；日志行不再被拉伸，宽屏下内容更紧凑。
+- Go 依赖与 Docker 运行时基础镜像升级到最新版本。
 
 ### 🔄 变更
 
@@ -379,6 +388,7 @@
 - 多平台二进制发布(linux/darwin/windows × amd64/arm64)、Docker 多架构镜像、Nix flake 开发环境
 - MIT 许可
 
+[v0.6.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.6.0
 [v0.5.4]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.4
 [v0.5.3]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.3
 [v0.5.2]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.2
