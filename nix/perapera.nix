@@ -6,9 +6,9 @@
 }: let
   hashes = builtins.fromJSON (builtins.readFile ./hashes.json);
 
-  # Builds only need the Go sources and module definitions; docs, screenshots,
-  # and CI config are excluded so unrelated resource changes do not alter the
-  # source directory or build output.
+  # Builds only need the Go sources and module definitions; docs and CI config
+  # are excluded so unrelated resource changes do not alter the source
+  # directory or build output.
   root = fetchFromGitHub {
     owner = "27Aaron";
     repo = "PeraPera";
