@@ -10,7 +10,7 @@ services:
       PERAPERA_HOST: 0.0.0.0
       PERAPERA_PORT: 8080
       PERAPERA_DB: /data/perapera.db
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-Asia/Taipei}
       PERAPERA_USERNAME: ${PERAPERA_USERNAME:-}
       PERAPERA_PASSWORD: ${PERAPERA_PASSWORD:-}
       PERAPERA_ALLOWED_HOSTS: ${PERAPERA_ALLOWED_HOSTS:-}
