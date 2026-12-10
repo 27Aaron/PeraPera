@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 )
 
-// Details is the result of one aggregated details collection.
-// Errs records per-source failures (e.g. user/card stay empty when web bridging
-// fails) without affecting the other sources.
 type Details struct {
 	User  json.RawMessage
 	Card  json.RawMessage
@@ -16,9 +14,7 @@ type Details struct {
 	Errs  map[string]string
 }
 
-// Details collects user info, membership card, and shelf.
-// If any source reports an expired session, refresh once with refreshToken;
-// rotated credentials are persisted through OnRefresh.
+// Details collects user info, membership card, and shelf; refreshes once on ErrSessionExpired.
 func (c *Client) Details(ctx context.Context, creds *Credentials) (*Details, error) {
 	if d, expired := c.collectDetails(ctx, creds); !expired {
 		return d, nil
@@ -34,48 +30,89 @@ func (c *Client) Details(ctx context.Context, creds *Credentials) (*Details, err
 	return d, nil
 }
 
-// collectDetails collects the three sources in order; any expired session makes
-// it return expired=true.
+// collectDetails fetches the mobile shelf concurrently with web-bridged user+card info
+// (cutting wall-clock latency from 4 serial RTTs down to 2 RTTs).
 func (c *Client) collectDetails(ctx context.Context, creds *Credentials) (*Details, bool) {
 	d := &Details{Shelf: []ShelfBook{}, Errs: map[string]string{}}
-
-	// Shelf: mobile endpoint, called directly with the current credentials.
-	shelf, err := c.ShelfSync(ctx, creds)
-	switch {
-	case err == nil:
-		d.Shelf = shelf.Books
-	case errors.Is(err, ErrSessionExpired):
-		return nil, true
-	default:
-		d.Errs["shelf"] = err.Error()
+	var (
+		mu      sync.Mutex
+		expired bool
+		wg      sync.WaitGroup
+	)
+	markExpired := func() {
+		mu.Lock()
+		expired = true
+		mu.Unlock()
+	}
+	setErr := func(key string, err error) {
+		mu.Lock()
+		d.Errs[key] = err.Error()
+		mu.Unlock()
 	}
 
-	// User/card: web endpoints, so bridge a web session first.
-	cookie, err := c.WebCookie(ctx, creds)
-	switch {
-	case errors.Is(err, ErrSessionExpired):
-		return nil, true
-	case err != nil:
-		d.Errs["session"] = err.Error()
-		return d, false
-	}
-	for _, part := range []struct {
-		name  string
-		dst   *json.RawMessage
-		fetch func() (json.RawMessage, error)
-	}{
-		{"user", &d.User, func() (json.RawMessage, error) { return c.WebUserInfo(ctx, cookie, creds.Vid) }},
-		{"card", &d.Card, func() (json.RawMessage, error) { return c.WebMemberCard(ctx, cookie) }},
-	} {
-		data, err := part.fetch()
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		shelf, err := c.ShelfSync(ctx, creds)
+		switch {
+		case err == nil:
+			mu.Lock()
+			d.Shelf = shelf.Books
+			mu.Unlock()
+		case errors.Is(err, ErrSessionExpired):
+			markExpired()
+		default:
+			setErr("shelf", err)
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		cookie, err := c.WebCookie(ctx, creds)
 		switch {
 		case errors.Is(err, ErrSessionExpired):
-			return nil, true
+			markExpired()
+			return
 		case err != nil:
-			d.Errs[part.name] = err.Error()
-		default:
-			*part.dst = data
+			setErr("session", err)
+			return
 		}
+		var sub sync.WaitGroup
+		sub.Add(2)
+		go func() {
+			defer sub.Done()
+			data, err := c.WebUserInfo(ctx, cookie, creds.Vid)
+			switch {
+			case errors.Is(err, ErrSessionExpired):
+				markExpired()
+			case err != nil:
+				setErr("user", err)
+			default:
+				mu.Lock()
+				d.User = data
+				mu.Unlock()
+			}
+		}()
+		go func() {
+			defer sub.Done()
+			data, err := c.WebMemberCard(ctx, cookie)
+			switch {
+			case errors.Is(err, ErrSessionExpired):
+				markExpired()
+			case err != nil:
+				setErr("card", err)
+			default:
+				mu.Lock()
+				d.Card = data
+				mu.Unlock()
+			}
+		}()
+		sub.Wait()
+	}()
+
+	wg.Wait()
+	if expired {
+		return nil, true
 	}
 	return d, false
 }
