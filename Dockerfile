@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags="-s -w" -o /perapera ./cmd/perapera
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates wget tzdata su-exec \
     && addgroup -S -g 10001 perapera \
     && adduser -S -D -H -u 10001 -G perapera perapera \
