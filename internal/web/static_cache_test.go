@@ -27,7 +27,7 @@ func TestVersionedStaticCache(t *testing.T) {
 		return req
 	}
 
-	names := []string{"font.css", "style.css", "app.js", "favicon.png"}
+	names := []string{"font.css", "style.css", "app.js", "favicon.webp"}
 	for _, name := range names {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authed("/"+name+"?v="+assetVersion(name)))
@@ -42,7 +42,7 @@ func TestVersionedStaticCache(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"/font.css", "/font.css?v=0.0.0", "/style.css", "/app.js", "/favicon.png"} {
+	for _, path := range []string{"/font.css", "/font.css?v=0.0.0", "/style.css", "/app.js", "/favicon.webp"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authed(path))
 		if rec.Code != http.StatusOK {
@@ -96,7 +96,7 @@ func TestVersionedStaticCache(t *testing.T) {
 	if got := login.Header().Get("cache-control"); got != "no-store" {
 		t.Fatalf("login cache-control: want no-store, got %q", got)
 	}
-	for _, name := range []string{"font.css", "favicon.png"} {
+	for _, name := range []string{"font.css", "favicon.webp"} {
 		if !strings.Contains(login.Body.String(), `"/`+name+`?v=`+assetVersion(name)+`"`) {
 			t.Fatalf("login: missing versioned %s", name)
 		}
@@ -107,7 +107,7 @@ func TestVersionedStaticCache(t *testing.T) {
 // after editing app.js locally, the fingerprint changes and a refresh fetches the new
 // code instead of being blocked by the old cache.
 func TestAssetVersionFollowsContent(t *testing.T) {
-	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.png"} {
+	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.webp"} {
 		v := assetVersion(name)
 		if v == "" {
 			t.Fatalf("%s: empty asset version", name)
