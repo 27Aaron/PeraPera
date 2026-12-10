@@ -23,7 +23,7 @@ func TestVersionedStaticCache(t *testing.T) {
 	wantCache := "public, max-age=31536000, immutable"
 	authed := func(path string) *http.Request {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.AddCookie(&http.Cookie{Name: "weread_session", Value: s.sessionToken(time.Now().Add(time.Hour).Unix())})
+		req.AddCookie(&http.Cookie{Name: "perapera_session", Value: s.sessionToken(time.Now().Add(time.Hour).Unix())})
 		return req
 	}
 
