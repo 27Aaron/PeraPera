@@ -2,7 +2,6 @@
   lib,
   buildGoModule,
   fetchFromGitHub,
-  go_1_27,
   runCommand,
 }: let
   hashes = builtins.fromJSON (builtins.readFile ./hashes.json);
@@ -17,11 +16,7 @@
     hash = hashes.srcHash;
   };
 in
-  # nixpkgs' buildGoModule is constructed via lib.extendMkDerivation, so go is an
-  # outer callPackage argument rather than a derivation attribute: setting go on
-  # the derivation is silently ignored. The toolchain must be replaced with
-  # .override, or go-modules is still built with the default Go.
-  (buildGoModule.override { go = go_1_27; }) {
+  buildGoModule {
     pname = "perapera";
     version = hashes.version;
 
