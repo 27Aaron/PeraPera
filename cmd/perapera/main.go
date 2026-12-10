@@ -52,7 +52,10 @@ func main() {
 		Addr:              addr,
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// Bound request reads too: the 1 MiB body cap limits size but not time, so a client
+		// trickling a body could otherwise hold a connection open indefinitely.
+		ReadTimeout: 30 * time.Second,
+		IdleTimeout: 60 * time.Second,
 	}
 	shutdownDone := make(chan struct{})
 	go func() {

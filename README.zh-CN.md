@@ -13,7 +13,7 @@
 - **多渠道推送**：支持 Bark、Telegram、Server酱和 PushPlus，在阅读完成、中断或失败时通知。
 - **本地账号管理**：扫码登录，账号状态和配置保存在本机 SQLite 数据库中。
 - **多账号**：同时管理多个账号，各账号的挑战和奖励设置独立。
-- **登录密码保护**：设置控制台账号密码后，Web 控制台需登录；会话 7 天有效，改账号或密码并重启后失效；Cookie 使用 SameSite，跨源请求会被拒绝。
+- **登录密码保护**：设置控制台账号密码后，Web 控制台需登录；会话 7 天有效，改账号或密码并重启后失效；Cookie 使用 SameSite，跨源请求会被拒绝。未设置密码时只接受回环名称、IP 形式的 `Host` 以及 `PERAPERA_ALLOWED_HOSTS` 中列出的名称，避免恶意网页通过 DNS 重绑定访问控制台。
 - **运行日志**：按账号和级别查看调度、登录续期、阅读上报和推送结果。
 - **Web 控制台**：支持浅色/深色主题和响应式布局。
 
@@ -106,6 +106,7 @@ go build -o perapera ./cmd/perapera && ./perapera
 | `PERAPERA_DB` | `data/perapera.db` | SQLite 数据库路径 |
 | `PERAPERA_USERNAME` | 空 | Web 登录账号；需与密码同时设置 |
 | `PERAPERA_PASSWORD` | 空 | Web 登录密码 |
+| `PERAPERA_ALLOWED_HOSTS` | 空 | 未设置密码时额外接受的 DNS `Host` 名称（逗号分隔）；回环名称与 IP 地址始终接受，其他 DNS 名称默认拒绝 |
 | `TZ` | 系统时区（镜像内为 `Asia/Shanghai`） | 决定每日阅读按哪个时区的时间执行 |
 
 ## 开发
