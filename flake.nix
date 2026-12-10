@@ -1,5 +1,5 @@
 {
-  description = "weread-kit - WeRead account management and reading challenge automation";
+  description = "PeraPera - WeRead account management and reading challenge automation";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -23,17 +23,17 @@
           inherit system;
         };
       in rec {
-        weread-kit = pkgs.callPackage ./nix/weread-kit.nix {};
-        default = weread-kit;
+        perapera = pkgs.callPackage ./nix/perapera.nix {};
+        default = perapera;
       }
     );
 
     apps = forAllSystems (system: rec {
-      weread-kit = {
+      perapera = {
         type = "app";
-        program = "${self.packages.${system}.weread-kit}/bin/weread-kit";
+        program = "${self.packages.${system}.perapera}/bin/perapera";
       };
-      default = weread-kit;
+      default = perapera;
     });
 
     devShells = forAllSystems (

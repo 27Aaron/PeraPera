@@ -103,7 +103,7 @@ jobs:
         if: steps.detect.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          nix build .#weread-kit --no-link
+          nix build .#perapera --no-link
           nix flake check --no-build --all-systems --no-write-lock-file
           git diff --check
 
@@ -154,7 +154,7 @@ jobs:
             build ${{ needs.update.outputs.tag }}.
             ${{ needs.update.outputs.allow_lock == 'true' && 'Also refreshes `flake.lock`: the pinned nixpkgs Go toolchain was older than the new `go.mod` requires.' || '' }}
 
-            Validated with `nix build .#weread-kit`, `nix flake check` and `git diff --check`.
+            Validated with `nix build .#perapera`, `nix flake check` and `git diff --check`.
           assignees: 27Aaron
           labels: |
             automation
