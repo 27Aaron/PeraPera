@@ -35,7 +35,8 @@ func TestSaveDetailsCacheKeepsOldOnPartialFailure(t *testing.T) {
 	if got.Profile != `{"name":"n"}` || got.Card != `{"expired":0}` || got.Shelf != `[{"bookId":"b1"}]` {
 		t.Fatalf("cache overwritten by empty fetch: profile=%q card=%q shelf=%q", got.Profile, got.Card, got.Shelf)
 	}
-	// 三路全空也不能刷新时间戳:否则详情页会把陈旧缓存当"刚拉取"展示。
+	// All three empty must not refresh the timestamp either: otherwise the details page would
+	// present stale cache as freshly fetched.
 	if _, err := db.Exec(`UPDATE perapera_account SET details_cached_at = 1600000000 WHERE vid = 'v1'`); err != nil {
 		t.Fatalf("backdate: %v", err)
 	}
@@ -71,7 +72,8 @@ func TestUpdateTokensDoesNotResurrectDeletedAccount(t *testing.T) {
 	}
 }
 
-// 回归:只清理以 ":<vid>" 结尾的账号级设置,不误删其他账号或全局设置。
+// Regression: only account-level settings ending in ":<vid>" are removed; settings of other
+// accounts and global settings stay intact.
 func TestDeleteRemovesAccountSettings(t *testing.T) {
 	db := openTestDB(t)
 	for _, vid := range []string{"1", "11"} {

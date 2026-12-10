@@ -47,7 +47,7 @@ func TestSaveLoadRoundtrip(t *testing.T) {
 		t.Fatalf("rotated_at not recent: %v", got.RotatedAt)
 	}
 
-	// 轮换后 UPSERT 覆盖同一行,不产生第二条记录。
+	// After rotation the UPSERT overwrites the same row and does not create a second record.
 	if err := Save(db, &Credential{
 		Vid: "123", RefreshToken: "rt2", DeviceID: "dev", AccessToken: "at2",
 	}); err != nil {
@@ -108,7 +108,7 @@ func TestOpenCreatesOperationalIndexes(t *testing.T) {
 		rows.Close()
 		for _, name := range map[string][]string{
 			"perapera_config": {"idx_perapera_config_enabled"},
-			"perapera_log":     {"idx_perapera_log_ts", "idx_perapera_log_vid_id"},
+			"perapera_log":    {"idx_perapera_log_ts", "idx_perapera_log_vid_id"},
 		}[table] {
 			if !found[name] {
 				t.Errorf("%s missing index %s", table, name)
@@ -117,7 +117,7 @@ func TestOpenCreatesOperationalIndexes(t *testing.T) {
 	}
 }
 
-// 回归:其他账号日志不受影响。
+// Regression: logs of other accounts are unaffected.
 func TestDeletePurgesLogs(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -151,7 +151,8 @@ func TestDeletePurgesLogs(t *testing.T) {
 	}
 }
 
-// 回归:相对路径经 url.URL 构造 DSN 曾报 invalid uri authority。
+// Regression: building a DSN from a relative path via url.URL used to report
+// invalid uri authority.
 func TestOpenRelativePath(t *testing.T) {
 	dir := "perapera-testdata-relative"
 	defer os.RemoveAll(dir)

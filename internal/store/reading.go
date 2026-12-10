@@ -1,4 +1,4 @@
-// 阅读配置的持久化:每个账号一份"刷时长"配置与最近一次运行状态。
+// Persistence for reading configs: a per-account reading-session config plus the latest run state.
 package store
 
 import (
@@ -9,17 +9,17 @@ import (
 	"time"
 )
 
-// ReadingConfig 是单个账号的阅读挑战配置。
+// ReadingConfig is the reading challenge config for a single account.
 type ReadingConfig struct {
 	Vid         string   `json:"vid"`
 	Enabled     bool     `json:"enabled"`
 	BookIDs     []string `json:"book_ids"`
 	Minutes     int      `json:"minutes"`
-	RunAt       string   `json:"run_at"`        // 每日执行时间点 HH:MM(本地时区)
-	LastRunDate string   `json:"last_run_date"` // 最近一次执行归属的日期 YYYY-MM-DD(用于每日去重)
-	LastRunAt   int64    `json:"last_run_at"`   // 最近一次执行开始时刻
-	LastStatus  string   `json:"last_status"`   // 最近一次执行结果描述
-	// 断点续跑:当日会话被停止/中断后,据此接着刷
+	RunAt       string   `json:"run_at"`        // Daily run time HH:MM (local time zone)
+	LastRunDate string   `json:"last_run_date"` // Date YYYY-MM-DD that the last run belongs to (for daily deduplication)
+	LastRunAt   int64    `json:"last_run_at"`   // Start time of the last run
+	LastStatus  string   `json:"last_status"`   // Description of the last run result
+	// Resume checkpoint: continue from here after the day's session is stopped or interrupted.
 	RunBookID string `json:"run_book_id"`
 	RunDone   int    `json:"run_done"`
 	RunTotal  int    `json:"run_total"`
@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_perapera_config_enabled
 ON perapera_config(enabled);
 `
 
-// DefaultReadingConfig 返回一份默认配置(未启用、30 分钟、凌晨 3 点)。
+// DefaultReadingConfig returns the default config (disabled, 30 minutes, 03:00).
 func DefaultReadingConfig(vid string) *ReadingConfig {
 	return &ReadingConfig{
 		Vid:     vid,
@@ -72,7 +72,7 @@ func scanReadingConfig(scan func(...any) error) (*ReadingConfig, error) {
 	return cfg, nil
 }
 
-// GetReadingConfig 没有记录时返回默认值。
+// GetReadingConfig returns defaults when there is no record.
 func GetReadingConfig(db *sql.DB, vid string) (*ReadingConfig, error) {
 	cfg, err := scanReadingConfig(db.QueryRow(`SELECT `+readingCols+` FROM perapera_config WHERE vid = ?`, vid).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -81,7 +81,7 @@ func GetReadingConfig(db *sql.DB, vid string) (*ReadingConfig, error) {
 	return cfg, err
 }
 
-// SaveReadingConfig UPSERT 配置项,不改动最近一次运行状态。
+// SaveReadingConfig UPSERTs the config and leaves the latest run state untouched.
 func SaveReadingConfig(db *sql.DB, cfg *ReadingConfig) error {
 	if cfg.Vid == "" {
 		return errors.New("vid 不能为空")
@@ -104,7 +104,8 @@ func SaveReadingConfig(db *sql.DB, cfg *ReadingConfig) error {
 	return err
 }
 
-// ListEnabledReadingConfigs 列出所有启用了阅读挑战的账号,供调度器扫描。
+// ListEnabledReadingConfigs lists all accounts with the reading challenge enabled for the
+// scheduler to scan.
 func ListEnabledReadingConfigs(db *sql.DB) ([]*ReadingConfig, error) {
 	rows, err := db.Query(`SELECT ` + readingCols + ` FROM perapera_config WHERE enabled = 1`)
 	if err != nil {
@@ -122,14 +123,15 @@ func ListEnabledReadingConfigs(db *sql.DB) ([]*ReadingConfig, error) {
 	return out, rows.Err()
 }
 
-// RunProgress 是阅读会话的断点信息,用于中断后续跑。
+// RunProgress is a reading session checkpoint used to resume after an interruption.
 type RunProgress struct {
 	BookID string
 	Done   int
 	Total  int
 }
 
-// SaveReadingRunState 记录一次运行的归属日期与结果;progress 非 nil 时同步断点。
+// SaveReadingRunState records the run date and result; when progress is non-nil it also
+// stores the checkpoint.
 func SaveReadingRunState(db *sql.DB, vid, runDate, status string, progress *RunProgress) error {
 	now := time.Now().Unix()
 	if progress != nil {
@@ -158,7 +160,8 @@ func SaveReadingRunState(db *sql.DB, vid, runDate, status string, progress *RunP
 	return err
 }
 
-// ResumeTask 返回当日未完成会话的续跑参数;没有可续跑的返回 ok=false。
+// ResumeTask returns resume parameters for today's unfinished session; ok is false when
+// nothing can be resumed.
 func (c *ReadingConfig) ResumeTask() (bookID string, done, total int, ok bool) {
 	if c.LastRunDate != time.Now().Format("2006-01-02") || c.RunDone < 0 || c.RunTotal <= 0 || c.RunDone >= c.RunTotal || c.RunBookID == "" {
 		return "", 0, 0, false
@@ -169,7 +172,8 @@ func (c *ReadingConfig) ResumeTask() (bookID string, done, total int, ok bool) {
 func splitBookIDs(s string) []string {
 	var ids []string
 	if strings.HasPrefix(strings.TrimSpace(s), "[") {
-		// 旧版存过 JSON 数组;解析失败时(如以 [ 开头的普通 ID)回落逗号分隔,不丢数据。
+		// Older versions stored a JSON array; if parsing fails (e.g. a plain ID beginning with a
+		// bracket), fall back to comma separation so no data is lost.
 		if json.Unmarshal([]byte(s), &ids) != nil {
 			ids = nil
 		}
