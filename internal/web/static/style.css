@@ -899,7 +899,7 @@ main { flex: 1; width: 100%; margin: 0 auto; }
 .logs-toolbar { display: flex; flex-wrap: wrap; }
 .logs-header, .log-row {
   display: grid;
-  grid-template-columns: 124px 52px 88px 104px minmax(0, 1fr);
+  grid-template-columns: 152px 62px 96px 116px minmax(0, 1fr);
   gap: 20px;
   align-items: center;
   padding: 0 20px;
@@ -909,9 +909,11 @@ main { flex: 1; width: 100%; margin: 0 auto; }
     .logs-list {
       display: grid;
       column-gap: 20px;
-      grid-template-columns: max-content max-content minmax(64px, max-content) minmax(56px, max-content) minmax(0, 1fr);
+      /* Auto rows must keep their content height; stretching made each row fill the panel. */
+      align-content: start;
+      grid-template-columns: 152px 62px 96px 116px minmax(0, 1fr);
     }
-    #logs-rows { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+    #logs-rows { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-content: start; }
     .logs-header, .log-row, #logs-rows > * {
       grid-column: 1 / -1;
     }
@@ -948,7 +950,7 @@ main { flex: 1; width: 100%; margin: 0 auto; }
 }
 .log-row:hover { background: var(--surface-2); }
 .log-row:last-child { border-bottom: 0; }
-.log-time { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.log-time { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .log-level { font-weight: 600; }
 .log-info .log-level { color: var(--text-dim); }
 .log-warn .log-level { color: var(--warn); }
@@ -1631,8 +1633,8 @@ input, select, button {
 }
 #challenge-panel { height: auto; min-height: 0; }
 #challenge-panel .book-grid { flex: initial; max-height: 52vh; overflow-y: auto; }
-#view-logs > .panel { height: calc(100vh - 160px); min-height: 420px; }
-#view-logs .logs-list { min-height: 320px; }
+#view-logs > .panel { height: auto; max-height: calc(100vh - 160px); min-height: 0; }
+#view-logs .logs-list { min-height: 240px; }
 .log-row {
   min-height: 48px;
   height: auto;
@@ -1682,8 +1684,9 @@ input, select, button {
   .logs-header, .log-row {
     padding-inline: 20px;
     gap: 12px;
+    grid-template-columns: 136px 56px 80px 100px minmax(0, 1fr);
   }
-  .logs-list { column-gap: 12px; }
+  .logs-list { column-gap: 12px; grid-template-columns: 136px 56px 80px 100px minmax(0, 1fr); }
   .challenge-info { padding-left: 18px; }
 }
 @media (max-width: 640px) {
