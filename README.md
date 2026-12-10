@@ -21,7 +21,7 @@
 
 ## 快速开始
 
-启动后浏览器打开 <http://127.0.0.1:8080>，账号数据默认写入当前目录的 `data/weread.db`。
+启动后浏览器打开 <http://127.0.0.1:8080>，账号数据默认写入当前目录的 `data/perapera.db`。
 
 ### Docker
 
@@ -95,7 +95,7 @@ go build -o perapera ./cmd/perapera && ./perapera
 - 会话过期时程序会自动尝试续期，续期得到的新凭据会立即写入数据库。持续失败时，在账号页刷新数据，必要时重新扫码。
 - 每天的开始时间按进程所在时区计算。Docker 镜像默认 `Asia/Shanghai`；直接运行二进制时使用系统时区，服务器为 UTC 时请设置 `TZ=Asia/Shanghai`。
 - 删除账号只删除本地数据（凭据、阅读配置、运行日志和奖励预约），不影响微信读书账号本身。
-- 数据默认保存在 `data/weread.db`；备份时请同时备份整个 `data/` 目录，并建议先停止服务。
+- 数据默认保存在 `data/perapera.db`；备份时请同时备份整个 `data/` 目录，并建议先停止服务。
 
 ## 配置
 
@@ -105,7 +105,7 @@ go build -o perapera ./cmd/perapera && ./perapera
 | --- | --- | --- |
 | `PERAPERA_HOST` | `127.0.0.1` | 监听地址；容器中使用 `0.0.0.0` |
 | `PERAPERA_PORT` | `8080` | Web 端口 |
-| `PERAPERA_DB` | `data/weread.db` | SQLite 数据库路径 |
+| `PERAPERA_DB` | `data/perapera.db` | SQLite 数据库路径 |
 | `PERAPERA_USERNAME` | 空 | Web 登录账号；需与密码同时设置 |
 | `PERAPERA_PASSWORD` | 空 | Web 登录密码 |
 | `TZ` | 系统时区（镜像内为 `Asia/Shanghai`） | 决定每日阅读按哪个时区的时间执行 |
