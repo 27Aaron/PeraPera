@@ -208,7 +208,7 @@ function syncOptions(sel, options, value) {
 
 // 最近一次选中的账号。阅读页、挑战页都跟着它走,切页面不再各自回到第一个账号;
 // 记在 localStorage 里,刷新页面后也还记得上次用的是哪个。
-const PICKED_KEY = "weread-account";
+const PICKED_KEY = "perapera-account";
 let pickedAlias = null;
 try {
   pickedAlias = localStorage.getItem(PICKED_KEY) || null;
@@ -425,7 +425,7 @@ $("#theme-toggle").addEventListener("click", () => {
   const dark = document.documentElement.dataset.theme === "dark";
   const next = dark ? "light" : "dark";
   document.documentElement.dataset.theme = next;
-  localStorage.setItem("weread-theme", next);
+  localStorage.setItem("perapera-theme", next);
   syncThemeUI();
 });
 
