@@ -17,13 +17,21 @@ var ErrNotFound = errors.New("账号不存在")
 
 const schema = `
 CREATE TABLE IF NOT EXISTS perapera_account (
-  vid           TEXT PRIMARY KEY,
-  refresh_token TEXT NOT NULL,
-  device_id     TEXT NOT NULL,
-  access_token  TEXT NOT NULL DEFAULT '',
-  remark        TEXT NOT NULL DEFAULT '',
-  rotated_at    INTEGER NOT NULL,
-  created_at    INTEGER NOT NULL
+  vid                TEXT PRIMARY KEY,
+  refresh_token      TEXT NOT NULL,
+  device_id          TEXT NOT NULL,
+  access_token       TEXT NOT NULL DEFAULT '',
+  remark             TEXT NOT NULL DEFAULT '',
+  name               TEXT NOT NULL DEFAULT '',
+  avatar             TEXT NOT NULL DEFAULT '',
+  user_vid           TEXT NOT NULL DEFAULT '',
+  profile            TEXT NOT NULL DEFAULT '',
+  card               TEXT NOT NULL DEFAULT '',
+  shelf              TEXT NOT NULL DEFAULT '',
+  rotated_at         INTEGER NOT NULL,
+  created_at         INTEGER NOT NULL,
+  details_cached_at  INTEGER NOT NULL DEFAULT 0,
+  profile_updated_at INTEGER NOT NULL DEFAULT 0
 );`
 
 // Open opens the database, creating it if necessary, and applies migrations.
@@ -31,14 +39,13 @@ func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("创建数据目录失败: %w", err)
 	}
-	// The modernc.org/sqlite DSN passes connection-level pragmas via _pragma. The path must
-	// be made absolute first; otherwise url.URL treats the first segment as the URI authority
-	// (file://data/...) and the driver reports "invalid uri authority".
+	// Resolve to an absolute path first so url.URL does not treat the first segment as an authority.
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("解析数据库路径失败: %w", err)
 	}
-	dsn := (&url.URL{Scheme: "file", Path: abs}).String() + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)"
+	dsn := (&url.URL{Scheme: "file", Path: abs}).String() +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)&_pragma=temp_store(MEMORY)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开数据库失败: %w", err)
@@ -52,8 +59,6 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("数据库迁移失败: %w", err)
 	}
-	// This file amounts to account control. SQLite does not tighten permissions on files it
-	// creates, and the same applies to the WAL sidecar files.
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {
 		_ = os.Chmod(p, 0o600)
 	}
@@ -77,10 +82,6 @@ func migrate(db *sql.DB) error {
 	if version > 1 {
 		return fmt.Errorf("数据库版本 %d 高于程序支持的版本 1", version)
 	}
-	// The baseline is idempotent throughout (CREATE IF NOT EXISTS plus per-column
-	// ensureColumn checks), so re-running it on an existing v1 database backfills columns
-	// added later; a fresh database is stamped as version 1. To add a column later, add it
-	// to the ensureColumn list in migrateBaseline; versioned databases get it as well.
 	if err := migrateBaseline(tx); err != nil {
 		return err
 	}
@@ -103,66 +104,59 @@ func migrateBaseline(db schemaDB) error {
 			return err
 		}
 	}
-	// Backfill the current-version columns so an empty database still ends up with the full schema.
-	for _, column := range []struct{ table, name, def string }{
-		{"perapera_account", "remark", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "name", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "avatar", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "user_vid", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "profile", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "card", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "shelf", "TEXT NOT NULL DEFAULT ''"},
-		{"perapera_account", "details_cached_at", "INTEGER NOT NULL DEFAULT 0"},
-		{"perapera_account", "profile_updated_at", "INTEGER NOT NULL DEFAULT 0"},
+	existing, err := tableColumns(db, "perapera_account")
+	if err != nil {
+		return err
+	}
+	for _, col := range []struct{ name, def string }{
+		{"remark", "TEXT NOT NULL DEFAULT ''"},
+		{"name", "TEXT NOT NULL DEFAULT ''"},
+		{"avatar", "TEXT NOT NULL DEFAULT ''"},
+		{"user_vid", "TEXT NOT NULL DEFAULT ''"},
+		{"profile", "TEXT NOT NULL DEFAULT ''"},
+		{"card", "TEXT NOT NULL DEFAULT ''"},
+		{"shelf", "TEXT NOT NULL DEFAULT ''"},
+		{"details_cached_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"profile_updated_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
-		if err := ensureColumn(db, column.table, column.name, column.def); err != nil {
-			return err
+		if !existing[col.name] {
+			if _, err := db.Exec(`ALTER TABLE perapera_account ADD COLUMN ` + col.name + ` ` + col.def); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func ensureColumn(db schemaDB, table, column, definition string) error {
+func tableColumns(db schemaDB, table string) (map[string]bool, error) {
 	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	found := false
+	defer rows.Close()
+	cols := map[string]bool{}
 	for rows.Next() {
 		var cid, notNull, pk int
 		var name, ctype string
 		var dflt sql.NullString
 		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
-		if name == column {
-			found = true
-		}
+		cols[name] = true
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	rows.Close()
-	if found {
-		return nil
-	}
-	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + definition)
-	return err
+	return cols, rows.Err()
 }
 
 // Credential is the in-memory representation of a row in the perapera_account table.
 type Credential struct {
-	Vid          string
-	RefreshToken string
-	DeviceID     string
-	AccessToken  string
-	Remark       string
-	Name         string
-	Avatar       string
-	UserVid      string
-	// Detail cache: three raw JSON blobs and their fetch time; an empty string means no cache yet.
+	Vid              string
+	RefreshToken     string
+	DeviceID         string
+	AccessToken      string
+	Remark           string
+	Name             string
+	Avatar           string
+	UserVid          string
 	Profile          string
 	Card             string
 	Shelf            string
@@ -172,52 +166,68 @@ type Credential struct {
 	CreatedAt        time.Time
 }
 
-const selectCols = `vid, refresh_token, device_id, access_token, remark, name, avatar, user_vid, profile, card, shelf, rotated_at, created_at, details_cached_at, profile_updated_at`
-
-func scanCredential(scan func(...any) error) (*Credential, error) {
-	var c Credential
-	var rotated, created int64
-	if err := scan(&c.Vid, &c.RefreshToken, &c.DeviceID, &c.AccessToken, &c.Remark, &c.Name, &c.Avatar, &c.UserVid, &c.Profile, &c.Card, &c.Shelf, &rotated, &created, &c.DetailsCachedAt, &c.ProfileUpdatedAt); err != nil {
-		return nil, err
-	}
-	c.RotatedAt = time.Unix(rotated, 0)
-	c.CreatedAt = time.Unix(created, 0)
-	return &c, nil
-}
+const (
+	selectCols = `vid, refresh_token, device_id, access_token, remark, name, avatar, user_vid, profile, card, shelf, rotated_at, created_at, details_cached_at, profile_updated_at`
+	listCols   = `vid, refresh_token, device_id, access_token, remark, name, avatar, user_vid, rotated_at, created_at, details_cached_at, profile_updated_at`
+)
 
 func Load(db *sql.DB, vid string) (*Credential, error) {
-	row := db.QueryRow(`SELECT `+selectCols+` FROM perapera_account WHERE vid = ?`, vid)
-	c, err := scanCredential(row.Scan)
+	var c Credential
+	var rotated, created int64
+	err := db.QueryRow(`SELECT `+selectCols+` FROM perapera_account WHERE vid = ?`, vid).Scan(
+		&c.Vid, &c.RefreshToken, &c.DeviceID, &c.AccessToken, &c.Remark, &c.Name, &c.Avatar, &c.UserVid,
+		&c.Profile, &c.Card, &c.Shelf, &rotated, &created, &c.DetailsCachedAt, &c.ProfileUpdatedAt,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	return c, nil
+	c.RotatedAt, c.CreatedAt = time.Unix(rotated, 0), time.Unix(created, 0)
+	return &c, nil
 }
 
-// List returns all accounts ordered by creation time.
+// List returns all accounts ordered by creation time, omitting the large cached detail blobs
+// (Profile/Card/Shelf) so listing and scheduler ticks do not scan SQLite overflow pages.
 func List(db *sql.DB) ([]*Credential, error) {
-	rows, err := db.Query(`SELECT ` + selectCols + ` FROM perapera_account ORDER BY created_at`)
+	rows, err := db.Query(`SELECT ` + listCols + ` FROM perapera_account ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*Credential
 	for rows.Next() {
-		c, err := scanCredential(rows.Scan)
-		if err != nil {
+		var c Credential
+		var rotated, created int64
+		if err := rows.Scan(
+			&c.Vid, &c.RefreshToken, &c.DeviceID, &c.AccessToken, &c.Remark, &c.Name, &c.Avatar, &c.UserVid,
+			&rotated, &created, &c.DetailsCachedAt, &c.ProfileUpdatedAt,
+		); err != nil {
 			return nil, err
 		}
-		out = append(out, c)
+		c.RotatedAt, c.CreatedAt = time.Unix(rotated, 0), time.Unix(created, 0)
+		out = append(out, &c)
 	}
 	return out, rows.Err()
 }
 
-// Save UPSERTs a credential by vid. Call it immediately after every refresh returns a new
-// refreshToken, or the rotated value is lost and the session breaks. The conflict branch
-// does not update remark/name: a token rotation must not clear user-set display fields.
+func execAffected(db *sql.DB, query string, args ...any) error {
+	res, err := db.Exec(query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Save UPSERTs a credential by vid without overwriting user-set display fields on conflict.
 func Save(db *sql.DB, c *Credential) error {
 	if c.Vid == "" || c.RefreshToken == "" || c.DeviceID == "" {
 		return errors.New("凭据字段不完整,拒绝写入")
@@ -235,36 +245,21 @@ func Save(db *sql.DB, c *Credential) error {
 	return err
 }
 
-// UpdateTokens updates only an existing account: a refresh racing with a delete must not
-// resurrect an account that was just removed.
+// UpdateTokens updates only an existing account so a refresh racing with Delete cannot resurrect it.
 func UpdateTokens(db *sql.DB, vid, accessToken, refreshToken, deviceID string) error {
 	if vid == "" || refreshToken == "" || deviceID == "" {
 		return errors.New("凭据字段不完整,拒绝写入")
 	}
-	res, err := db.Exec(`UPDATE perapera_account SET access_token = ?, refresh_token = ?, device_id = ?, rotated_at = ? WHERE vid = ?`,
+	return execAffected(db, `UPDATE perapera_account SET access_token = ?, refresh_token = ?, device_id = ?, rotated_at = ? WHERE vid = ?`,
 		accessToken, refreshToken, deviceID, time.Now().Unix(), vid)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 // UpdateRemark updates the account remark (the display name shown in the UI).
 func UpdateRemark(db *sql.DB, vid, remark string) error {
-	res, err := db.Exec(`UPDATE perapera_account SET remark = ? WHERE vid = ?`, remark, vid)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return execAffected(db, `UPDATE perapera_account SET remark = ? WHERE vid = ?`, remark, vid)
 }
 
-// Delete removes the account record (it does not affect the session on the upstream service).
+// Delete removes the account and all its local configs, logs, and ":<vid>" settings atomically.
 func Delete(db *sql.DB, vid string) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -282,16 +277,17 @@ func Delete(db *sql.DB, vid string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.Exec(`DELETE FROM perapera_config WHERE vid = ?`, vid); err != nil {
-		return err
+	for _, stmt := range []string{
+		`DELETE FROM perapera_config WHERE vid = ?`,
+		`DELETE FROM perapera_log WHERE vid = ?`,
+	} {
+		if _, err := tx.Exec(stmt, vid); err != nil {
+			return err
+		}
 	}
-	// Purge historical logs too, so the log page keeps no entries for the deleted account.
-	if _, err := tx.Exec(`DELETE FROM perapera_log WHERE vid = ?`, vid); err != nil {
-		return err
-	}
-	// Account-level settings (e.g. weekly reward reservations) end in ":<vid>"; re-scanning
-	// the same account must not bring old reservations back.
-	if _, err := tx.Exec(`DELETE FROM perapera_setting WHERE key LIKE '%:' || ?`, vid); err != nil {
+	// Exact suffix match on ":<vid>" avoids SQL LIKE wildcard injection when vid contains '%' or '_'.
+	suffix := ":" + vid
+	if _, err := tx.Exec(`DELETE FROM perapera_setting WHERE length(key) > length(?) AND substr(key, -length(?)) = ?`, suffix, suffix, suffix); err != nil {
 		return err
 	}
 	return tx.Commit()
