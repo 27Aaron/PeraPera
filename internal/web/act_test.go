@@ -15,7 +15,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// newActServer 构造带活动接口桩的最小 Server,记录每次请求的 cmd/source。
+// newActServer builds a minimal Server with campaign API stubs, recording the cmd/source of each request.
 func newActServer(t *testing.T, respond func(cmd, source string) (int, string)) (*Server, *[]string) {
 	t.Helper()
 	var mu sync.Mutex
@@ -52,7 +52,7 @@ func enableActAutoClaim(t *testing.T, s *Server) {
 	}
 }
 
-// TestActAutoClaimSetting 覆盖开关 API 的参数校验与落库。
+// TestActAutoClaimSetting covers parameter validation and persistence for the switch API.
 func TestActAutoClaimSetting(t *testing.T) {
 	s, _ := newActServer(t, func(cmd, source string) (int, string) {
 		t.Fatal("开关保存不应触达官方接口")
@@ -80,8 +80,8 @@ func TestActAutoClaimSetting(t *testing.T) {
 	}
 }
 
-// TestClaimSendInfiniteOnceClaimsWhenAvailable 热门书单可领时自动领取,
-// 飙升榜不可领时只查询不领取。
+// TestClaimSendInfiniteOnceClaimsWhenAvailable claims automatically when the hot list is
+// available, and only queries (without claiming) when the soaring list is not claimable.
 func TestClaimSendInfiniteOnceClaimsWhenAvailable(t *testing.T) {
 	s, calls := newActServer(t, func(cmd, source string) (int, string) {
 		switch source {
@@ -102,7 +102,7 @@ func TestClaimSendInfiniteOnceClaimsWhenAvailable(t *testing.T) {
 	want := []string{
 		"query/hotlist_infinite",
 		"receive/hotlist_infinite",
-		"query/soaring", // 不可领,无 receive
+		"query/soaring", // not claimable, no receive
 	}
 	if len(*calls) != len(want) {
 		t.Fatalf("calls = %v, want %v", *calls, want)

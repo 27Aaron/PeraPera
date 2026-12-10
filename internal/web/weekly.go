@@ -1,4 +1,4 @@
-// 「我的阅读」页 API:周阅读奖励的查询、领取与自动领取预约。
+// "My Reading" page API: weekly reading reward queries, claims, and auto-claim reservations.
 package web
 
 import (
@@ -16,11 +16,11 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// weeklyClaimPrefKey 是账号奖励预约在 perapera_setting 的键前缀,
-// 值为 {"档位ID": 奖品类型} 的 JSON。
+// weeklyClaimPrefKey is the perapera_setting key prefix for an account's reward reservations,
+// with JSON values of {"levelID": prizeType}.
 const weeklyClaimPrefKey = "weekly_claim_pref:"
 
-// handleWeeklyRewards 返回指定账号的周阅读奖励、阅读统计与领取预约。
+// handleWeeklyRewards returns the account's weekly reading rewards, reading stats, and claim reservations.
 // GET /api/accounts/{vid}/weekly
 func (s *Server) handleWeeklyRewards(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -34,15 +34,15 @@ func (s *Server) handleWeeklyRewards(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"vid":    vid,
 		"weekly": json.RawMessage(data),
-		// weekly/exchange 的 infiniteCard 字段不反映真实卡状态,
-		// 无限卡剩余天数以详情缓存的会员卡信息为准。
+		// The infiniteCard field in weekly/exchange does not reflect the real card state,
+		// so use the membership card info in the details cache for remaining unlimited-card days.
 		"card":     memberCardView(c.Card),
 		"prefs":    s.weeklyClaimPrefs(vid),
 		"act_auto": s.actAutoClaimOn(vid),
 	})
 }
 
-// handleAccountBalance 返回指定账号的书币余额(含赠币)。
+// handleAccountBalance returns the account's book coin balance (including gift coins).
 // GET /api/accounts/{vid}/balance
 func (s *Server) handleAccountBalance(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -68,8 +68,9 @@ func (s *Server) handleAccountBalance(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleWeeklyClaim 领取一档奖励。body: {"award_level_id":5,"choice_type":1}
-// choice_type: 1=体验卡天数 2=书币。领取成功后同时记下预约,以后每周自动领取同款。
+// handleWeeklyClaim claims one reward level. Body: {"award_level_id":5,"choice_type":1}
+// choice_type: 1=trial-card days, 2=book coins. A successful claim also saves the
+// reservation, so the same choice is claimed automatically every week.
 // POST /api/accounts/{vid}/weekly/claim
 func (s *Server) handleWeeklyClaim(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -92,7 +93,8 @@ func (s *Server) handleWeeklyClaim(w http.ResponseWriter, r *http.Request) {
 		writeWeeklyErr(w, err)
 		return
 	}
-	// 领取即选中:之后每周到达可领取时刻由调度器自动领同款。
+	// Claiming selects it: the scheduler then automatically claims the same choice each week
+	// once it becomes available.
 	if err := s.saveWeeklyClaimPref(vid, body.AwardLevelID, body.ChoiceType); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -104,7 +106,7 @@ func (s *Server) handleWeeklyClaim(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleWeeklyPref 仅保存/修改预约,不立即领取(用于未达成的档位)。
+// handleWeeklyPref only saves/changes the reservation without claiming immediately (for levels not yet reached).
 // POST /api/accounts/{vid}/weekly/pref
 func (s *Server) handleWeeklyPref(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -135,7 +137,7 @@ func (s *Server) handleWeeklyPref(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "prefs": s.weeklyClaimPrefs(vid)})
 }
 
-// weeklyClaimPrefs 读取账号的奖励预约;无预约时返回空 map。
+// weeklyClaimPrefs reads the account's reward reservations; returns an empty map when there are none.
 func (s *Server) weeklyClaimPrefs(vid string) map[string]int {
 	v, err := store.GetSetting(s.db, weeklyClaimPrefKey+vid)
 	if err != nil || v == "" {
@@ -158,8 +160,9 @@ func (s *Server) saveWeeklyClaimPref(vid string, level, choice int) error {
 	return store.SetSetting(s.db, weeklyClaimPrefKey+vid, string(b))
 }
 
-// StartWeeklyClaimScheduler 启动自动领取循环:启动 30 秒后首轮,此后每 5 分钟
-// 扫描一遍有预约的账号,奖励一旦达成(status=1)即按预约自动领取并记日志。
+// StartWeeklyClaimScheduler starts the auto-claim loop: the first round runs 30 seconds
+// after startup, then accounts with reservations are scanned every 5 minutes; once a reward
+// is reached (status=1), it is claimed per the reservation and logged.
 func (s *Server) StartWeeklyClaimScheduler(ctx context.Context) {
 	go func() {
 		select {
@@ -198,7 +201,7 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 			return s.client.WeeklyExchange(ctx, creds, 0, 0, 0)
 		})
 		if err != nil {
-			continue // 查询失败(凭据失效等)静默跳过,下轮再试
+			continue // query failed (expired credentials etc.): skip silently and retry next round
 		}
 		var rw upstream.WeeklyRewards
 		if json.Unmarshal(data, &rw) != nil {
@@ -208,8 +211,9 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 			if a.AwardStatus != upstream.AwardStatusClaimable {
 				continue
 			}
-			// 本周已被官方拒绝过的档位直接跳过:仅日志去重挡不住注定失败的请求,
-			// 被风控盯上的账号不值得每 5 分钟再敲一次。
+			// Skip levels the service rejected this week: log dedup alone cannot prevent
+			// doomed requests, and an account flagged by risk control is not worth hitting
+			// again every 5 minutes.
 			if s.weeklyBlocked(acc.Vid, a.AwardLevelID) {
 				continue
 			}
@@ -221,8 +225,10 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 				return s.client.WeeklyExchange(ctx, creds, a.AwardLevelID, choice, 1)
 			}); err != nil {
 				if errors.Is(err, upstream.ErrAwardChoiceRejected) {
-					// 官方拒绝该档位的奖品选择(如墨水屏会话领 7 天书币,issue #102):
-					// 标记本周已拒,后续轮次在领取前即被 weeklyBlocked 拦下,等待下周窗口重置。
+					// The service rejected this level's prize choice (e.g. claiming 7 days of
+					// book coins in an E-Ink session, issue #102): mark it rejected for this
+					// week; later rounds are blocked by weeklyBlocked before claiming, until
+					// the next weekly window resets.
 					s.markWeeklyBlocked(acc.Vid, a.AwardLevelID)
 					s.logf("warn", "reading", acc.Vid,
 						"自动领取被官方拒绝(%s → %s): 本周内不再重试;可将该档偏好改为体验卡继续自动领取,或在手机 App 内手动领取书币;保留偏好,官方恢复后自动生效",
@@ -233,7 +239,8 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 				continue
 			}
 			logMsg := fmt.Sprintf("自动领取周阅读奖励:%s → %s", a.AwardLevelDesc, weeklyChoiceName(choice))
-			// 领的是书币时顺手带当前余额,方便对账;查询失败不影响领取日志。
+			// When claiming book coins, include the current balance for reconciliation; a
+			// failed query does not affect the claim log.
 			if choice == upstream.AwardChoiceBookCoin {
 				if bal, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 					return s.client.PayBalance(ctx, creds)
@@ -259,8 +266,8 @@ func weeklyChoiceName(choice int) string {
 	return "书币"
 }
 
-// weeklyBlocked 查询账号某档位本周是否已被官方拒绝(领取前预检用),
-// 跨周后过期,重新允许尝试。
+// weeklyBlocked reports whether the service rejected this account's level this week
+// (pre-check before claiming); the mark expires after the week, allowing retries again.
 func (s *Server) weeklyBlocked(vid string, level int) bool {
 	year, week := time.Now().ISOWeek()
 	key := fmt.Sprintf("%s|%d", vid, level)
@@ -269,8 +276,9 @@ func (s *Server) weeklyBlocked(vid string, level int) bool {
 	return s.weeklyBlocks[key] == strconv.Itoa(year)+"-W"+strconv.Itoa(week)
 }
 
-// markWeeklyBlocked 把账号某档位标记为本周已拒。领取前有 weeklyBlocked 预检,
-// 同一窗口内不会二次进入领取路径,本函数每周每档位只会被调到一次。
+// markWeeklyBlocked marks the account's level as rejected this week. The weeklyBlocked
+// pre-check before claiming prevents a second claim attempt in the same window, so this
+// runs only once per level per week.
 func (s *Server) markWeeklyBlocked(vid string, level int) {
 	year, week := time.Now().ISOWeek()
 	key := fmt.Sprintf("%s|%d", vid, level)
@@ -282,13 +290,15 @@ func (s *Server) markWeeklyBlocked(vid string, level int) {
 	s.weeklyBlocks[key] = strconv.Itoa(year) + "-W" + strconv.Itoa(week)
 }
 
-// fmtCoin 书币展示:上游余额带小数(如 1.00),去掉多余尾零(1.00 → 1,0.50 → 0.5)。
+// fmtCoin formats book coin amounts: upstream balances carry decimals (e.g. 1.00);
+// drop redundant trailing zeros (1.00 -> 1, 0.50 -> 0.5).
 func fmtCoin(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// weeklyCall 加载账号凭据执行 op;会话过期时自动续期、落库并重试一次。
-// 返回原始响应与加载到的账号(含详情缓存,供计算无限卡剩余状态)。
+// weeklyCall loads the account credentials and executes op; on session expiry it refreshes,
+// persists, and retries once. It returns the raw response and the loaded account (including
+// the details cache, used to compute unlimited-card state).
 func (s *Server) weeklyCall(ctx context.Context, vid string, op func(*upstream.Credentials) (json.RawMessage, error)) (json.RawMessage, *store.Credential, error) {
 	c, err := store.Load(s.db, vid)
 	if err != nil {
@@ -297,7 +307,7 @@ func (s *Server) weeklyCall(ctx context.Context, vid string, op func(*upstream.C
 	creds := toUpstream(c)
 	data, err := op(creds)
 	if errors.Is(err, upstream.ErrSessionExpired) {
-		// 续期结果由 client.OnRefresh 落库。
+		// Refresh results are persisted by client.OnRefresh.
 		next, rerr := s.client.Refresh(ctx, creds)
 		if rerr != nil {
 			return nil, nil, fmt.Errorf("会话已过期且续期失败: %w", rerr)
@@ -310,9 +320,11 @@ func (s *Server) weeklyCall(ctx context.Context, vid string, op func(*upstream.C
 	return data, c, nil
 }
 
-// weeklyRewardSummary 汇总账号已勾选档位的周奖励状态,用于「今日阅读完成」
-// 推送的附录:每行「档位 → 奖品,状态」。未勾选或查询失败返回空串,
-// 推送退回纯阅读内容,不因奖励状态查询失败而阻塞。
+// weeklyRewardSummary summarizes the weekly reward status for levels the account has
+// selected, for the appendix of the "reading done today" push: one line per level as
+// "level -> prize, status". Returns an empty string when nothing is selected or the query
+// fails; the push falls back to pure reading content rather than blocking on a reward
+// status query failure.
 func (s *Server) weeklyRewardSummary(vid string) string {
 	prefs := s.weeklyClaimPrefs(vid)
 	if len(prefs) == 0 {
@@ -367,16 +379,19 @@ func (s *Server) weeklyRewardSummary(vid string) string {
 	return strings.Join(lines, "\n")
 }
 
-// weeklyCardView 是体验卡的剩余状态,由详情缓存的会员卡信息计算。
+// weeklyCardView is the remaining trial-card state, computed from the membership card info
+// in the details cache.
 type weeklyCardView struct {
-	Has       bool  `json:"has"`  // 是否有未过期的体验卡
-	Days      int   `json:"days"` // 剩余整天数(向下取整)
+	Has       bool  `json:"has"`  // whether an unexpired trial card exists
+	Days      int   `json:"days"` // remaining full days (rounded down)
 	RemainSec int64 `json:"remain_seconds"`
-	ExpiredAt int64 `json:"expired_at"` // 到期时间戳(秒)
+	ExpiredAt int64 `json:"expired_at"` // expiry timestamp (seconds)
 }
 
-// memberCardView 解析详情缓存的会员卡 JSON({expired,expiredTime,remainTime,startTime}),
-// 缓存为空或解析失败时返回零值(has=false),前端退回 weekly 响应里的无限卡字段。
+// memberCardView parses the membership card JSON from the details cache
+// ({expired,expiredTime,remainTime,startTime}); returns the zero value (has=false) when the
+// cache is empty or unparseable, and the frontend falls back to the infinite-card field in
+// the weekly response.
 func memberCardView(raw string) weeklyCardView {
 	var mc struct {
 		Expired     int   `json:"expired"`

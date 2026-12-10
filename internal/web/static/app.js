@@ -1,5 +1,5 @@
-/* perapera Web UI：账号管理、扫码登录、阅读挑战、日志与推送设置。
-   无框架，原生 fetch；图标来自 lucide.js 提供的 SVG 路径数据。 */
+/* PeraPera web UI: account management, QR login, reading challenges, logs, and push settings.
+   No framework; native fetch; icons use SVG path data from lucide.js. */
 
 const ICONS = {
   "search": "<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />",
@@ -49,7 +49,7 @@ async function checkAppVersion() {
   }
 
   const render = (v) => {
-    // 版本号以 Go 服务端 /api/version 返回值为准，前端不再维护副本。
+    // Version comes from the Go server's /api/version response; the frontend keeps no copy.
     const current = `v${v.current_version || "未知"}`;
     el.textContent = current;
     el.title = v.has_update ? "发现新版本，点击查看" : "查看版本信息";
@@ -77,7 +77,7 @@ async function checkAppVersion() {
 }
 setTimeout(checkAppVersion, 300);
 
-/* ---------- 通用工具 ---------- */
+/* ---------- Shared helpers ---------- */
 
 function iconSvg(name) {
   const paths = ICONS[name];
@@ -116,26 +116,26 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// 异步操作期间禁用按钮并显示加载态，避免重复提交毫无反馈。
+// Disable the button and show a loading state during async work so repeated clicks cannot submit again.
 function setBusy(btn, busy) {
   if (!btn) return;
   btn.disabled = busy;
   btn.classList.toggle("loading", busy);
 }
 
-// 加载占位骨架:屏幕阅读器仍读到"正在加载"，等待期间布局不跳动。
+// Loading skeleton: screen readers still hear "loading", and the layout does not jump while waiting.
 function skeletonHTML(lines = 3) {
   const rows = Array.from({ length: lines }, () => '<div class="skeleton-line" aria-hidden="true"></div>').join("");
   return `<div class="skeleton-lines"><span class="sr-only" role="status">正在加载…</span>${rows}</div>`;
 }
 
-// 卡片形状的骨架:高度贴近真实卡片。
+// Card-shaped skeleton: height closely matches the real card.
 function skeletonCardsHTML(count, height, cover = false) {
   const cards = Array.from({ length: count }, () => `<div class="skeleton-card" style="height:${height}px" aria-hidden="true"></div>`).join("");
   return `<div class="skeleton-cards${cover ? " covers" : ""}"><span class="sr-only" role="status">正在加载…</span>${cards}</div>`;
 }
 
-// 自定义确认框替代原生 confirm，与界面风格保持一致。
+// Custom confirm dialog replaces native confirm to match the UI style.
 function confirmAction({ title = "确认操作", message = "", confirmText = "确定", danger = true } = {}) {
   return new Promise((resolve) => {
     const dlg = $("#confirm-dialog");
@@ -162,12 +162,13 @@ function confirmAction({ title = "确认操作", message = "", confirmText = "�
   });
 }
 
-/* ---------- 页面数据缓存 ---------- */
+/* ---------- Page data cache ---------- */
 
-// 切到某个页面就会重新拉一次数据。手机上网络一慢,页面先空一下再补上,
-// 看着就是一闪一闪;网络抖一下还会把已经加载好的内容换成报错。
-// 这里记住每个页面上次拿到的数据:还在有效期内就直接复用,不再发请求;
-// 过期了就在后台悄悄刷新,回来的内容没变就不动 DOM。
+// Switching pages refetches data. On a slow mobile network the page goes blank
+// first and then fills in, which flickers; a brief network hiccup can also
+// replace loaded content with an error. Cache the last data per page: reuse it
+// while fresh without a request; otherwise refresh in the background and leave
+// the DOM alone if the response is unchanged.
 const freshData = new Map();
 
 function isFresh(key, ttl) {
@@ -181,14 +182,14 @@ function dropFresh(key) {
   freshData.delete(key);
 }
 
-// 下拉选项:内容没变就不重建。自绘下拉靠 MutationObserver 同步按钮文案,
-// 重建一次文案会闪一下,行内正在输入的焦点也会丢。
+// Dropdown options: rebuild only when the content changes. The custom dropdown syncs its label via MutationObserver;
+// a rebuild flashes the label and drops focus from any inline input.
 function syncOptions(sel, options, value) {
   const sig = options.map((o) => `${o.value}\t${o.text}`).join("\n");
   if (sel.dataset.sig === sig) {
     if (sel.value !== value) {
       sel.value = value;
-      sel.ddSync?.(); // 选项没变但选中项变了,按钮上的文字也得跟上
+      sel.ddSync?.(); // Options unchanged but selection changed, so the button label must follow
     }
     return;
   }
@@ -204,10 +205,10 @@ function syncOptions(sel, options, value) {
   sel.ddSync?.();
 }
 
-/* ---------- 当前账号 ---------- */
+/* ---------- Current account ---------- */
 
-// 最近一次选中的账号。阅读页、挑战页都跟着它走,切页面不再各自回到第一个账号;
-// 记在 localStorage 里,刷新页面后也还记得上次用的是哪个。
+// Most recently selected account. The reading and challenge pages follow it instead of resetting to the first account;
+// it is stored in localStorage so a page reload remembers the last choice.
 const PICKED_KEY = "perapera-account";
 let pickedAlias = null;
 try {
@@ -222,12 +223,12 @@ function setPickedAlias(vid) {
     if (pickedAlias) localStorage.setItem(PICKED_KEY, pickedAlias);
     else localStorage.removeItem(PICKED_KEY);
   } catch (_) {
-    // 隐私模式下存不了就算了,页面内的同步照样生效。
+    // Storage may fail in private mode; in-page syncing still works.
   }
 }
 
-// 各页打开时决定用哪个账号:先跟上次的记忆,记忆里的账号已经不在列表里
-// 就退回本页原来那个,再不行才用列表里的第一个。
+// Pick the account when a page opens: prefer the remembered one; if it is gone from the list,
+// keep the page's current account; otherwise use the first in the list.
 function resolvePicked(accounts, current) {
   const list = accounts || [];
   if (!list.length) return current || null;
@@ -239,21 +240,21 @@ function resolvePicked(accounts, current) {
   return vid;
 }
 
-/* ---------- 视图切换 ---------- */
+/* ---------- View switching ---------- */
 
 let currentView = "accounts";
-// 每个页面记住自己的滚动位置。共用一个 scrollY 时，从长页切到短页会猛地跳到顶。
+// Each page remembers its own scroll position. A shared scrollY makes switching from a long page to a short one jump to the top.
 const viewScroll = {};
 
 const VIEW_NAMES = ["accounts", "reading", "challenge", "logs", "settings"];
 
 function setView(view) {
-  // 页面一直留在文档里，只是藏起来。再交叉淡入一次，已经画好的内容会亮一下。
+  // Pages stay in the document and are only hidden. Replaying the cross-fade makes already-painted content flash.
   if (currentView === view) return;
   const previous = currentView;
   currentView = view;
   viewScroll[previous] = window.scrollY;
-  // hash 与视图互相同步:刷新/前进后退保持在当前页,#challenge 这类深链可直接打开。
+  // Hash and view stay in sync: reload and back/forward keep the current page, and deep links like #challenge open directly.
   if (location.hash !== "#" + view) location.hash = view;
   for (const name of VIEW_NAMES) {
     $("#view-" + name).classList.toggle("hidden", view !== name);
@@ -267,7 +268,7 @@ function setView(view) {
   window.scrollTo(0, viewScroll[view] || 0);
 }
 
-/* ---------- 窄屏导航按钮 ---------- */
+/* ---------- Mobile nav button ---------- */
 
 const sidebar = $(".sidebar");
 function closeMobileNav() {
@@ -279,10 +280,10 @@ $("#nav-toggle").addEventListener("click", () => {
   $("#nav-toggle").setAttribute("aria-expanded", String(open));
 });
 
-/* ---------- 自绘下拉 ---------- */
+/* ---------- Custom dropdown ---------- */
 
-// 自绘弹层替换原生 select:本体隐藏但仍保存值、派发 change,
-// 选项被外部重建时自动刷新弹层与文案。
+// Custom popover replaces native select: the original stays hidden but keeps its value and dispatches change;
+// when options are rebuilt externally, the popover and label refresh automatically.
 function enhanceSelect(sel) {
   if (sel.dataset.dd) return;
   sel.dataset.dd = "1";
@@ -366,15 +367,15 @@ function enhanceSelect(sel) {
   toggle.addEventListener("keydown", (e) => {
     if (["Enter", " ", "ArrowDown"].includes(e.key)) { e.preventDefault(); open(); }
   });
-  // 程序化设置 sel.value 后派发 change，即可同步按钮文案。
+  // Dispatch change after setting sel.value programmatically to sync the button label.
   sel.addEventListener("change", sync);
-  // 只改 value 不派发 change 时(比如换个账号接着往下走),也要把文案刷上。
+  // When only value changes without a change event (e.g. moving on after switching accounts), still refresh the label.
   sel.ddSync = sync;
   document.addEventListener("click", (e) => {
     if (!dd.contains(e.target)) close();
   });
   document.addEventListener("keydown", (e) => {
-    // 只在弹层打开时接管 Esc:否则全局 Esc(如关对话框)会把焦点拽走。
+    // Take over Esc only while the popover is open; otherwise global Esc handling (e.g. closing a dialog) would steal focus.
     if (e.key === "Escape" && dd.classList.contains("open")) { close(); toggle.focus(); }
   });
   new MutationObserver(() => {
@@ -412,14 +413,14 @@ $$(".nav-item").forEach((el) => {
   });
 });
 
-// 浏览器前进/后退与手动改 hash 都走同一套路由;自身 setView 引发的
-// hashchange 因视图已一致而空转,不会重复加载。
+// Browser back/forward and manual hash edits use the same router; a hashchange caused by setView
+// is a no-op because the view already matches, so it does not reload.
 window.addEventListener("hashchange", () => {
   const view = location.hash.slice(1);
   if (VIEW_NAMES.includes(view) && view !== currentView) routeView(view);
 });
 
-/* ---------- 主题切换 ---------- */
+/* ---------- Theme switching ---------- */
 
 $("#theme-toggle").addEventListener("click", () => {
   const dark = document.documentElement.dataset.theme === "dark";
@@ -434,7 +435,7 @@ function syncThemeUI() {
   $("#theme-label").textContent = dark ? "浅色" : "深色";
   $("#theme-toggle [data-icon]").dataset.icon = dark ? "sun" : "moon";
   renderIcons($("#theme-toggle"));
-  // 手机地址栏跟随应用主题。手动选的主题可能与系统不一致,所以两个 meta 都写成当前底色。
+  // The mobile address bar follows the app theme. A manually chosen theme may differ from the system, so both meta tags get the current background color.
   const color = dark ? "#121212" : "#f4f3ee";
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => (m.content = color));
 }
@@ -455,7 +456,7 @@ function toast(msg, type = "info") {
   renderIcons(el);
   el.classList.remove("hidden", "ok", "error");
   el.classList.add(type);
-  // popover 提到最顶层，原生弹窗打开时也能看到报错
+  // Popover is promoted to the top layer so errors stay visible above native dialogs.
   try { el.showPopover(); } catch {}
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -464,15 +465,15 @@ function toast(msg, type = "info") {
   }, type === "error" ? 4200 : 3200);
 }
 
-/* ---------- 账号列表 ---------- */
+/* ---------- Account list ---------- */
 
 let allAccounts = [];
 let listRequest = 0;
-// 账号列表上次画出来的内容。没变就别拆掉重画，头像和输入框会闪一下。
+// Last rendered account list. Do not tear down and redraw when unchanged, or avatars and inputs flash.
 let accountsSig = "";
 
 async function loadAccounts(force = false) {
-  // 刚拉过就不重复请求:切页时账号列表基本没变。
+  // Skip the request if data was just fetched; the account list rarely changes between pages.
   if (!force && isFresh("accounts", 15000)) {
     renderAccounts();
     return;
@@ -485,7 +486,7 @@ async function loadAccounts(force = false) {
     renderAccounts();
   } catch (err) {
     if (request !== listRequest) return;
-    // 已经有内容就别清空:手机上网络偶尔抖一下,不该把加载好的列表换成报错。
+    // Do not clear existing content: a brief mobile network hiccup should not replace a loaded list with an error.
     if (allAccounts.length) {
       toast(`账号列表刷新失败：${err.message}`, "error");
       return;
@@ -510,14 +511,13 @@ function renderAccounts() {
   );
   $("#account-count").textContent = accounts.length;
   $("#account-count-label").textContent = query ? "搜索结果" : "全部账号";
-  // 空态由 #empty 承载:无账号或搜索无匹配
   $("#empty").classList.toggle("hidden", accounts.length > 0);
   if (!accounts.length && query) {
     $("#empty-title").textContent = `没有找到「${query}」`;
     $("#empty-desc").textContent = "换个关键词试试";
   } else {
     $("#empty-title").textContent = "从连接第一个账号开始";
-    $("#empty-desc").textContent = "用微信扫一扫，即可把阅读账号添加到这里。";
+    $("#empty-desc").textContent = "扫码即可把阅读账号添加到这里。";
   }
 
   const sig = query + "\n" + accounts.map((a) =>
@@ -529,22 +529,22 @@ function renderAccounts() {
   reconcileAccountRows(accounts);
 }
 
-// 一行账号只随这几个字段变。备注是行内可改的,单独就地更新,不进签名,
-// 否则改完备注重画整行,输入框会跟着失焦。
+// An account row changes with only these fields. The remark is edited inline and patched in place instead of being part of the signature;
+// otherwise saving it would redraw the row and blur the input.
 function accountRowSig(a) {
   return [a.vid, a.name || "", a.avatar || "", a.has_access_token ? 1 : 0, a.rotated_at || "",
     a.vid === pickedAlias ? 1 : 0].join("\t");
 }
 
-// 已经画出来的行就地复用,只补差异。整张列表重建一次,头像就得重新解码,
-// 列表会跟着闪一下;搜索时每敲一个字都闪一次,手机上尤其明显。
+// Reuse existing rows and patch only differences. Rebuilding the list re-decodes avatars and flashes,
+// and during search it would flash on every keystroke, especially on mobile.
 function reconcileAccountRows(accounts) {
   const list = $("#account-list");
   const rows = new Map();
   for (const row of list.children) rows.set(row.dataset.vid, row);
   const wanted = new Set(accounts.map((a) => a.vid));
-  // 搜索没命中的行先藏起来,不要删:留着这个节点,头像还是解码好的,
-  // 撤掉搜索时不用再重新加载一遍,列表也就不会闪。
+  // Hide rows that do not match the search instead of deleting them: the node keeps its decoded avatar,
+  // so clearing the search needs no reload and the list does not flash.
   for (const [vid, row] of rows) row.hidden = !wanted.has(vid);
   let cursor = visibleRow(list, null);
   for (const a of accounts) {
@@ -557,17 +557,17 @@ function reconcileAccountRows(accounts) {
       const fresh = buildAccountRow(a);
       old.replaceWith(fresh);
       row = fresh;
-      // 顶替的这行正好占着 cursor 的位置,cursor 得跟着挪到新行上。
-      // 不然 cursor 还指着已经摘掉的旧行,insertBefore 会抛"不是子节点"。
+      // The replacement row occupies the cursor's position, so move the cursor to the new row;
+      // otherwise it still points at the removed old row and insertBefore throws "not a child".
       if (cursor === old) cursor = fresh;
     } else {
-      // 备注可能在别处被改过,同步一下输入框;正在输入时不打断。
+      // The remark may have changed elsewhere, so sync the input; do not interrupt active typing.
       const input = row.querySelector(".account-name");
       const want = a.remark || a.name || a.vid;
       if (input && document.activeElement !== input && input.value !== want) input.value = want;
     }
     rows.set(a.vid, row);
-    // 已经在正确位置就别动它,免得把行摘下来再挂上,输入框会跟着失焦。
+    // Leave rows already in place untouched; detaching and reattaching them would blur the input.
     if (row === cursor) {
       cursor = visibleRow(list, row);
     } else if (cursor === null) {
@@ -578,7 +578,6 @@ function reconcileAccountRows(accounts) {
   }
 }
 
-// 下一个该排的行:跳过藏起来的。
 function visibleRow(list, after) {
   let node = after ? after.nextElementSibling : list.firstElementChild;
   while (node && node.hidden) node = node.nextElementSibling;
@@ -648,7 +647,7 @@ function buildAccountRow(a) {
   rotated.className = "account-time";
   rotated.textContent = fmtTime(a.rotated_at);
   cred.append(badge, rotated);
-  // 当前账号:阅读页与挑战页跟着它走,一眼能看出切过去会用哪个。
+  // Current account: the reading and challenge pages follow it, so it is clear which account they will use.
   if (a.vid === pickedAlias) {
     const cur = document.createElement("span");
     cur.className = "badge current";
@@ -660,7 +659,7 @@ function buildAccountRow(a) {
   const ops = document.createElement("div");
   ops.className = "ops";
   const detailBtn = button("详情", "btn", () => {
-    // 打开谁就看谁,别的页面也跟着切到这个账号。
+    // Open whichever account was clicked and switch other pages to it too.
     setPickedAlias(a.vid);
     renderAccounts();
     showDetails(a);
@@ -681,14 +680,14 @@ function buildAccountRow(a) {
   const delBtn = button("删除", "btn danger", async () => {
     const okDelete = await confirmAction({
       title: "删除账号",
-      message: `确定删除账号「${displayName(a)}」？仅删除本地凭据，不影响微信读书账号。`,
+      message: `确定删除账号「${displayName(a)}」？仅删除本地凭据，不影响上游账号。`,
       confirmText: "删除",
     });
     if (!okDelete) return;
     try {
       await api(`/api/accounts/${encodeURIComponent(a.vid)}`, { method: "DELETE" });
       toast("已删除", "ok");
-      // 删掉的正好是当前账号,记忆要一起清掉。
+      // If the deleted account is the current one, clear the remembered selection too.
       if (pickedAlias === a.vid) setPickedAlias(null);
       await loadAccounts(true);
     } catch (err) {
@@ -699,7 +698,7 @@ function buildAccountRow(a) {
   ops.append(detailBtn, refreshBtn, delBtn);
 
   row.append(cred, ops);
-  // info 占满剩余宽度,操作区靠右
+  // Info fills the remaining width and actions sit on the right
   info.style.flex = "1";
   return row;
 }
@@ -714,7 +713,7 @@ function button(text, cls, onClick) {
 
 $("#account-search").addEventListener("input", renderAccounts);
 
-/* ---------- 扫码登录 ---------- */
+/* ---------- QR login ---------- */
 
 let loginId = null;
 let loginPollTimer = null;
@@ -728,7 +727,7 @@ function stopLoginPolling() {
   }
 }
 
-// 关闭弹窗或换新二维码时通知后端结束旧会话,避免后端继续长轮询微信 5 分钟。
+// When closing the dialog or replacing the QR code, tell the backend to end the old session so it does not keep polling the upstream service for 5 minutes.
 function cancelLoginSession() {
   if (!loginId) return;
   fetch(`/api/login/${encodeURIComponent(loginId)}`, { method: "DELETE" }).catch(() => {});
@@ -737,19 +736,19 @@ function cancelLoginSession() {
 
 const loginStatusText = {
   pending: "",
-  scanned: "已扫码，请在微信中确认",
+  scanned: "已扫码，请在手机上确认",
   success: "登录成功！",
   expired: "二维码已过期，请重新生成",
-  declined: "你在微信中拒绝了授权",
+  declined: "授权被拒绝",
   canceled: "登录已取消",
   error: "登录失败",
 };
 
 function setLoginStatus(status, errMsg) {
   const el = $("#login-status");
-  // 用 in 判断:部分状态的文案就是空串,真值回退会让状态码漏到界面。
+  // Check with in: some statuses map to an empty label, and a truthiness fallback would leak the status code into the UI.
   const label = status in loginStatusText ? loginStatusText[status] : status;
-  // 错误详情与状态文案重复时只展示一次。
+  // Show the error detail only once when it duplicates the status label.
   const duplicated = !errMsg || errMsg === label || label.includes(errMsg) || errMsg.includes(label);
   el.textContent = duplicated ? label : `${label}:${errMsg}`;
   el.className = "status" + (status === "success" ? " ok" : ["expired", "declined", "error", "canceled"].includes(status) ? " err" : "");
@@ -798,7 +797,7 @@ async function pollLogin(generation) {
   try {
     data = await api(`/api/login/${loginId}`);
   } catch {
-    return; // 单次轮询失败忽略，下一轮再试
+    return; // Ignore a single polling failure; the next round retries
   }
   if (generation !== loginGeneration) return;
   setLoginStatus(data.status, data.error);
@@ -807,7 +806,7 @@ async function pollLogin(generation) {
     stopLoginPolling();
     loginId = null;
     toast(`账号「${data.account.vid}」登录成功`, "ok");
-    // 只延迟关窗;列表刷新交给 dialog 的 close 事件,避免同刻请求两次。
+    // Only delay closing the dialog; the dialog's close event refreshes the list, avoiding two simultaneous requests.
     loginCloseTimer = setTimeout(() => $("#login-dialog").close(), 900);
   } else if (["expired", "declined", "canceled", "error"].includes(data.status)) {
     stopLoginPolling();
@@ -818,7 +817,7 @@ async function pollLogin(generation) {
 }
 
 function openLogin() {
-  // 上一轮登录成功安排的延迟关窗如果还没执行,不能让它关掉刚打开的新弹窗。
+  // If the delayed close from a previous successful login is still pending, it must not close the newly opened dialog.
   if (loginCloseTimer) {
     clearTimeout(loginCloseTimer);
     loginCloseTimer = null;
@@ -833,11 +832,11 @@ $("#login-start").addEventListener("click", startLogin);
 $("#login-close").addEventListener("click", () => $("#login-dialog").close());
 $("#login-dialog").addEventListener("close", () => {
   resetLoginUI();
-  // 刚扫码登录完,列表一定要重新拉。
+  // After a QR login, the list must be refetched.
   loadAccounts(true);
 });
 
-/* ---------- 账号详情 ---------- */
+/* ---------- Account details ---------- */
 
 let detailAccount = null;
 let detailRequest = 0;
@@ -848,7 +847,7 @@ async function showDetails(account, force = false) {
   detailAccount = account;
   $("#detail-title").textContent = displayName(account);
   $("#detail-content").innerHTML = force
-    ? '<p class="empty">正在从微信读书更新…</p>'
+    ? '<p class="empty">正在更新…</p>'
     : skeletonHTML(4);
   if (!$("#detail-dialog").open) $("#detail-dialog").showModal();
   setBusy($("#detail-reload"), true);
@@ -897,7 +896,7 @@ function detailSection(title, el) {
   return sec;
 }
 
-// 微信读书接口有的把对象包在子字段里，有的直接平铺，此处做兼容。
+// Some upstream API responses nest the object under a subfield, others flatten it; handle both here.
 function nested(obj, ...keys) {
   if (!obj || typeof obj !== "object") return null;
   for (const k of keys) {
@@ -937,7 +936,7 @@ function userCard(u) {
   const info = document.createElement("div");
   const name = document.createElement("div");
   name.className = "user-name";
-  name.textContent = (u.name || u.nickname || "微信读书用户").trim();
+  name.textContent = (u.name || u.nickname || "用户").trim();
   const vid = document.createElement("div");
   vid.className = "user-vid";
   vid.textContent = `用户 ID:${u.userVid || u.vid || "—"}`;
@@ -946,7 +945,7 @@ function userCard(u) {
   return wrap;
 }
 
-// 会员卡只展示对用户有意义的四项，其余接口字段不展示。
+// Show only the four meaningful member-card fields and omit the rest of the API fields.
 function memberCardBlock(c) {
   return kvListEl([
     ["起始日期", fmtDay(c.startTime)],
@@ -989,12 +988,12 @@ function shelfGrid(books) {
 $("#detail-close").addEventListener("click", () => $("#detail-dialog").close());
 $("#detail-reload").addEventListener("click", () => showDetails(detailAccount, true));
 
-/* ---------- 阅读挑战 ---------- */
+/* ---------- Reading challenge ---------- */
 
 let challengeAlias = null;
-// 已渲染书架的账号:同账号重进保留旧内容,换账号才显示骨架,避免闪烁。
+// Account whose shelf is already rendered: keep it when returning to the same account and show the skeleton only after switching accounts, avoiding flicker.
 let challengeRenderedFor = null;
-// 已渲染官方挑战面板的账号,语义同上。
+// Account whose official challenge panel is already rendered; same semantics as above.
 let officialRenderedFor = null;
 let officialSig = "";
 let challengeBooks = [];
@@ -1014,18 +1013,18 @@ async function openChallenge() {
     challengeAlias = null;
     challengeRenderedFor = null;
     officialRenderedFor = null;
-    // 删光账号后横幅还留着上一账号的开关状态,一并收起。
+    // After all accounts are deleted the banner still shows the previous account's switch state, so hide it too.
     $("#challenge-banner").classList.add("hidden");
     return;
   }
   $("#challenge-panel").classList.remove("hidden");
   $("#challenge-empty").classList.add("hidden");
   $("#challenge-banner").classList.remove("hidden");
-  // 跟上次的账号:切到本页时还接着上次选的那个,不回退到列表里的第一个。
+  // Follow the remembered account: returning to this page keeps the last selection instead of resetting to the first in the list.
   challengeAlias = resolvePicked(accounts, challengeAlias);
-  // 同一账号的圆环已经画过就留着。先藏起来再等接口，缓存的面板会灭一下再冒出来。
+  // Keep rings already drawn for the same account. Hiding them while waiting for the API would make the cached panel blink out and back.
   if (officialRenderedFor !== challengeAlias) $("#official-challenge-wrap").hidden = true;
-  // 账号没变就不重建下拉:重建一次自绘下拉的文案会闪一下。
+  // Do not rebuild the dropdown when the account is unchanged; rebuilding the custom dropdown flashes its label.
   syncOptions(sel, accounts.map((a) => ({ value: a.vid, text: displayName(a) })), challengeAlias);
   await loadChallenge();
 }
@@ -1037,24 +1036,24 @@ async function loadChallenge() {
   if (firstLoad) {
     challengeBooksSig = "";
     $("#challenge-books").innerHTML = skeletonCardsHTML(18, 190, true);
-    // 首次加载/加载失败期间禁用配置区:表单里还是上一账号的值,
-    // 放开保存会把 A 的配置写进 B。
+    // Disable the config area during first load and after a failure: the form still holds the previous account's values,
+    // and allowing save would write A's config into B.
     setChallengePanelEnabled(false);
   } else if (isFresh(challengeCacheKey(vid), 30000)) {
-    // 数据还新鲜,不用重画。回到本页时保持原样,不来回闪。
-    // 官方面板有自己的一份缓存,还是要让它自己判断要不要拉。
+    // Data is still fresh, so no redraw. Returning to the page keeps it as-is without flicker.
+    // The official panel has its own cache, so let it decide whether to fetch.
     loadOfficialChallenge();
     return;
   }
   try {
-    // GET details 走本地缓存,书架与阅读配置一次拿全。
+    // GET details uses the local cache and returns the shelf and reading config together.
     const d = await api(`/api/accounts/${encodeURIComponent(vid)}/details`);
-    if (vid !== challengeAlias) return; // 等待期间账号已切换,丢弃旧响应
+    if (vid !== challengeAlias) return; // Account changed while waiting; discard the stale response
     challengeRenderedFor = vid;
     renderChallenge(d);
     markFresh(challengeCacheKey(vid));
   } catch (err) {
-    if (vid !== challengeAlias) return; // 迟到的错误响应不得覆盖当前账号
+    if (vid !== challengeAlias) return; // A late error must not overwrite the current account
     if (challengeRenderedFor !== vid) {
       $("#challenge-books").innerHTML = `<p class="empty">加载失败：${escapeHtml(err.message)}</p>`;
     } else {
@@ -1064,12 +1063,12 @@ async function loadChallenge() {
   loadOfficialChallenge();
 }
 
-// 挑战数据的新鲜度按账号算,换账号就得重新拉。
+// Challenge freshness is per account, so switching accounts forces a refetch.
 function challengeCacheKey(vid) {
   return `challenge:${vid}`;
 }
 
-// 首次加载与失败期间整体禁用挑战配置区,渲染成功后恢复。
+// Disable the whole challenge config area during first load and after failure; restore it after a successful render.
 function setChallengePanelEnabled(enabled) {
   for (const id of ["challenge-enabled", "challenge-runat-input", "challenge-minutes-input", "challenge-skip-if-read", "challenge-save", "challenge-run"]) {
     const el = $("#" + id);
@@ -1077,33 +1076,33 @@ function setChallengePanelEnabled(enabled) {
   }
 }
 
-/* ---------- 官方挑战赛进度 ---------- */
+/* ---------- Official challenge progress ---------- */
 
 async function loadOfficialChallenge() {
   const vid = challengeAlias;
   if (!vid) return;
   const wrap = $("#official-challenge-wrap");
-  // 同账号重进时保留已渲染面板,数据到达后原位替换。
+  // Keep the rendered panel when returning to the same account; replace it in place when data arrives.
   if (officialRenderedFor !== vid) {
     officialSig = "";
     wrap.hidden = true;
     wrap.textContent = "";
   } else if (isFresh(officialCacheKey(vid), 30000)) {
-    // 刚拉过,面板保持原样。
+    // Just fetched, so leave the panel as-is.
     return;
   }
   try {
-    // 挑战进度与历史战绩并行拉取;历史失败不阻塞主面板(catch 吞掉记 null)。
+    // Fetch progress and history in parallel; a history failure does not block the main panel (caught and set to null).
     const [d, h] = await Promise.all([
       api(`/api/accounts/${encodeURIComponent(vid)}/challenge`),
       api(`/api/accounts/${encodeURIComponent(vid)}/challenge/history`).catch(() => null),
     ]);
-    if (vid !== challengeAlias) return; // 等待期间账号已切换,丢弃旧响应
+    if (vid !== challengeAlias) return; // Account changed while waiting; discard the stale response
     officialRenderedFor = vid;
     renderOfficialChallenge(((d.challenge || {}).challengeList || []), !!d.auto_join, h);
     markFresh(officialCacheKey(vid));
   } catch (err) {
-    // 面板属辅助信息,首次加载失败保持隐藏;详情留给控制台。
+    // The panel is supplementary; keep it hidden if the first load fails and leave details to the console.
     console.warn("官方挑战进度加载失败:", err.message);
   }
 }
@@ -1112,7 +1111,7 @@ function officialCacheKey(vid) {
   return `official:${vid}`;
 }
 
-// 自动参与下一期:开关只落库,执行由调度器负责;失败时回滚勾选。
+// Auto-join next challenge: the switch only persists; the scheduler performs it; roll back the checkbox on failure.
 function wireAutoJoinSwitch() {
   const el = $("#challenge-auto-join");
   if (!el) return;
@@ -1131,23 +1130,22 @@ function wireAutoJoinSwitch() {
   });
 }
 
-// 报名由「自动参与下一期」调度器负责;前端不再提供手动报名入口。
+// Enrollment is handled by the auto-join-next scheduler; the frontend no longer offers manual enrollment.
 
 function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
   const wrap = $("#official-challenge-wrap");
-  // 只展示有效挑战:id/status 齐全的才是真实参与记录,其余是官方接口的报名占位。
+  // Show only valid challenges: real entries have both id and status; the rest are enrollment placeholders from the upstream API.
   const active = challengeList.filter((c) => c.id && c.status);
   if (!active.length) {
     officialSig = "";
     wrap.hidden = true;
     return;
   }
-  // 往期战绩默认只显示最近一条,其余折叠,避免长列表撑爆面板。
+  // History shows only the latest entry by default; collapse the rest so a long list does not blow up the panel.
   const pastRows = (historyData && historyData.history && historyData.history.challenges) || [];
-  // 长周期在前。
   const ordered = [...active].sort((a, b) => ((b.challenge || {}).challengeDay || 0) - ((a.challenge || {}).challengeDay || 0));
-  // 签名只算真正画出来的字段。currentTime、remainTimes、todayJoinCount 每秒都在变,
-  // 算进去等于每次回页都把整个面板拆了重画,圆环和勋章会跟着闪一下。
+  // The signature covers only fields actually rendered. currentTime, remainTimes, and todayJoinCount change every second;
+  // including them would tear down and redraw the whole panel on every return, flashing the rings and medals.
   const officialKey = JSON.stringify([
     ordered.map((c) => [
       c.id || "", c.status || 0, c.readDays || 0, (c.readDateList || []).length, c.readTime || 0,
@@ -1157,7 +1155,7 @@ function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
     autoJoin,
     pastRows.map((h) => [h.startTime || 0, h.endTime || 0, h.challengeDay || 0, h.status || 0]),
   ]);
-  // 同一份进度重进时别拆掉面板重画，圆环和勋章会闪一下。
+  // Do not tear down and redraw the panel when the same progress is shown again; the rings and medals would flash.
   if (officialKey === officialSig && wrap.childElementCount && !wrap.hidden) return;
   officialSig = officialKey;
   const pastRowHtml = (h) => `<p>${fmtDay(h.startTime)} — ${fmtDay(h.endTime)} · ${escapeHtml(h.challengeDay)} 天 · <b class="${h.status === 2 ? "ok" : "dim"}">${h.status === 2 ? "挑战成功" : "未完成"}</b></p>`;
@@ -1171,7 +1169,6 @@ function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
           ${pastRows.length > 1 ? `<div class="challenge-history-more" hidden>${pastRows.slice(1).map(pastRowHtml).join("")}</div>` : ""}
         </div></div>`
     : "";
-  // 展开按钮统一在这里接事件。
   const wireHistoryToggle = () => {
     const toggle = wrap.querySelector(".challenge-history-toggle");
     if (!toggle) return;
@@ -1184,7 +1181,7 @@ function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
       toggle.textContent = open ? "收起" : `展开全部 ${pastRows.length} 条`;
     });
   };
-  // 自动参与开关(账号级)只渲染一次,放在最后一个面板尾部。
+  // Render the account-level auto-join switch once, at the end of the last panel.
   const autoRow = `
       <label class="challenge-auto-row">
         <span class="switch"><input type="checkbox" id="challenge-auto-join"${autoJoin ? " checked" : ""}><i></i></span>
@@ -1192,12 +1189,12 @@ function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
       </label>`;
   const statusText = (c) => (c.status === 1 ? "进行中" : c.status === 2 ? "已完成" : "已结束");
 
-  // 往期战绩与自动参与开关是 21 天挑战专属;列表里没有 21 天时挂第一个 section。
+  // History and the auto-join switch belong to the 21-day challenge; when it is absent, attach them to the first section.
   const sharedIndex = Math.max(0, ordered.findIndex((c) => c.id === "ChallengeLongTermFree"));
   const badge = ordered.some((c) => c.status === 1) ? "进行中" : statusText(ordered[0]);
 
   wrap.textContent = "";
-  // 全部官方挑战合并进一个面板,分隔线隔开。
+  // Merge all official challenges into one panel, separated by dividers.
   const panel = document.createElement("div");
   panel.className = "panel official-challenge-panel";
   const R = 52;
@@ -1220,7 +1217,7 @@ function renderOfficialChallenge(challengeList, autoJoin = false, historyData) {
     const dayPct = Math.min(100, (signedDays / (ch.targetDay || 1)) * 100);
     const timePct = Math.min(100, ((c.readTime || 0) / (ch.targetTime || 1)) * 100);
     const now = c.currentTime || Math.floor(Date.now() / 1000);
-    // 剩余天数优先用服务端的 remainDays,缺失时按 endTime 估算。
+    // Prefer the server's remainDays; fall back to estimating from endTime.
     const remainDays = c.remainDays ?? (c.endTime ? Math.max(0, Math.ceil((c.endTime - now) / 86400)) : 0);
     return `
     <div class="challenge-section">
@@ -1275,20 +1272,20 @@ function renderChallenge(d) {
   const runatValue = cfg.run_at || "03:00";
   const runatInput = $("#challenge-runat-input");
   if (![...runatInput.options].some((o) => o.value === runatValue)) {
-    // 已保存的时间不在 30 分钟档位：补一个选项，避免显示为空
+    // A saved time outside the 30-minute slots gets an extra option so it does not display as empty
     const opt = document.createElement("option");
     opt.value = opt.textContent = runatValue;
     runatInput.append(opt);
   }
   if (runatInput.value !== runatValue) {
     runatInput.value = runatValue;
-    // 派发 change 让自绘下拉同步按钮文案
+    // Dispatch change so the custom dropdown syncs its button label
     runatInput.dispatchEvent(new Event("change"));
   }
   $("#challenge-minutes-input").value = cfg.minutes || 30;
-  // 「当天已读过就跳过」开关:服务端未存过该值时按默认(开启)勾选。
+  // "Skip if read today" switch: checked by default when the server has no stored value.
   $("#challenge-skip-if-read").checked = cfg.skip_if_read !== false;
-  // running 是服务端进程内状态,不在阅读配置里;进行中的会话(含调度器触发的)打开页面即开始追踪进度。
+  // running is server process state, not part of the reading config; an active session (including one started by the scheduler) starts being tracked as soon as the page opens.
   updateChallengeButtons(!!d.running);
   if (d.running) startChallengePolling(challengeAlias);
   else stopChallengePolling();
@@ -1302,7 +1299,7 @@ function renderChallenge(d) {
     savedIds.join(","),
     challengeBooks.map((b) => [b.bookId, b.cover || "", b.title || "", b.author || b.authorName || ""].join("\t")).join("\n"),
   ].join("\n");
-  // 书架没变就别拆掉重画，封面不会闪一下。未保存的勾选留在原地。
+  // Do not tear down and redraw when the shelf is unchanged, so covers do not flash; leave unsaved selections in place.
   if (bookSig === challengeBooksSig && grid.childElementCount && !grid.querySelector(".skeleton-cards")) return;
   challengeBooksSig = bookSig;
   challengePicked.clear();
@@ -1310,7 +1307,7 @@ function renderChallenge(d) {
   for (const id of savedIds) challengePicked.add(id);
   grid.textContent = "";
   if (!challengeBooks.length) {
-    // 书架缓存为空不阻塞使用:未选书单时会话启动与每日调度都会实时拉书架随机选。
+    // An empty cached shelf is not blocking: session start and the daily scheduler fetch the shelf and pick randomly in real time.
     grid.innerHTML = '<p class="empty">书架缓存为空，可在详情页刷新数据；不影响「从书架随机阅读」。</p>';
     return;
   }
@@ -1353,8 +1350,8 @@ function renderChallenge(d) {
   }
 }
 
-// 「立即执行」与「停止阅读」是同一个按钮：按会话状态切换文案、图标与配色。
-// 状态没变就不重画:换掉 innerHTML 会把图标重新生成一遍,看着会闪一下。
+// "Run now" and "Stop reading" are the same button: label, icon, and color follow session state.
+// Do not redraw when state is unchanged; replacing innerHTML regenerates the icon and flashes.
 let challengeBtnRunning = null;
 function updateChallengeButtons(running) {
   running = !!running;
@@ -1408,7 +1405,7 @@ $("#challenge-save").addEventListener("click", async () => {
 
 async function runChallengeNow() {
   if (!challengeAlias) return;
-  // 未选书单时也允许执行:服务端会实时拉书架随机选一本。
+  // Allow running without a selected shelf; the server fetches the shelf and picks one at random.
   const btn = $("#challenge-run");
   setBusy(btn, true);
   try {
@@ -1431,8 +1428,8 @@ function stopChallengePolling() {
   }
 }
 
-// 轮询绑定发起账号:切账号或离开页面即停,避免状态串到别的账号。
-// 会话最长 8 小时,不设轮询次数上限;分页隐藏时跳过请求。
+// Polling is bound to the account that started it and stops on account change or page exit, so state does not leak to another account.
+// Sessions last up to 8 hours, so there is no poll limit; skip requests while the page is hidden.
 function startChallengePolling(vid) {
   stopChallengePolling();
   challengeRunTimer = setInterval(async () => {
@@ -1447,7 +1444,7 @@ function startChallengePolling(vid) {
       updateChallengeButtons(!!cfg.running);
       $("#challenge-laststatus").textContent = cfg.last_status || (cfg.running ? "阅读中…" : "已结束");
       if (!cfg.running) stopChallengePolling();
-    } catch { /* 单次轮询失败忽略 */ }
+    } catch { /* Ignore a single polling failure */ }
   }, 5000);
 }
 
@@ -1473,14 +1470,14 @@ $("#challenge-goto-accounts").addEventListener("click", () => {
   loadAccounts(true);
 });
 
-/* ---------- 我的阅读（周阅读奖励） ---------- */
+/* ---------- My Reading (weekly rewards) ---------- */
 
 let readingAlias = null;
 let readingData = null;
 let readingCard = null;
 let readingPrefs = {};
 let weeklyRequest = 0;
-// 已渲染周数据的账号,语义同 challengeRenderedFor。
+// Account whose weekly data is already rendered; same semantics as challengeRenderedFor.
 let weeklyRenderedFor = null;
 let weeklySig = "";
 
@@ -1497,15 +1494,15 @@ async function openReading() {
   }
   $("#reading-empty").classList.add("hidden");
   $$("#view-reading .panel, #reading-stats").forEach((el) => el.classList.remove("hidden"));
-  // 跟上次的账号:切到本页时还接着上次选的那个,不回退到列表里的第一个。
+  // Follow the remembered account: returning to this page keeps the last selection instead of resetting to the first in the list.
   readingAlias = resolvePicked(accounts, readingAlias);
-  // 账号没变就不重建下拉:重建一次自绘下拉的文案会闪一下。
+  // Do not rebuild the dropdown when the account is unchanged; rebuilding the custom dropdown flashes its label.
   syncOptions(sel, accounts.map((a) => ({ value: a.vid, text: displayName(a) })), readingAlias);
   await loadWeekly();
 }
 
 function resetWeeklyUI() {
-  // 加载前清空动态区域,不残留上一账号数据。
+  // Clear dynamic areas before loading so the previous account's data does not linger.
   readingData = null;
   readingCard = null;
   readingPrefs = {};
@@ -1518,7 +1515,7 @@ function resetWeeklyUI() {
   $("#reading-time-progress-label").textContent = "";
   $("#reading-day-progress-label").textContent = "";
   $("#reading-rules").textContent = "";
-  // 开关是账号级状态,加载失败时不能残留上一账号的勾选。
+  // The switch is account-level state; a failed load must not leave the previous account's checkmark.
   const actAuto = $("#act-auto-claim");
   if (actAuto) actAuto.checked = false;
 }
@@ -1527,7 +1524,6 @@ async function loadWeekly() {
   if (!readingAlias) return;
   const request = ++weeklyRequest;
   const vid = readingAlias;
-  // 换账号或尚无数据才清空+骨架。
   const firstLoad = weeklyRenderedFor !== vid;
   if (firstLoad) {
     weeklySig = "";
@@ -1535,7 +1531,7 @@ async function loadWeekly() {
     $("#reading-time-awards").innerHTML = skeletonCardsHTML(5, 148);
     $("#reading-day-awards").innerHTML = skeletonCardsHTML(3, 148);
   } else if (isFresh(weeklyCacheKey(vid), 30000)) {
-    // 数据还新鲜,不用重画。回到本页时保持原样,不来回闪。
+    // Data is still fresh, so no redraw. Returning to the page keeps it as-is without flicker.
     return;
   }
   loadBalance(vid, request, firstLoad);
@@ -1558,19 +1554,19 @@ async function loadWeekly() {
       $("#reading-time-awards").innerHTML = `<p class="empty">${msg}</p>`;
       $("#reading-day-awards").innerHTML = `<p class="empty">${msg}</p>`;
     } else {
-      // 已经有内容就别换成报错:手机上网络偶尔抖一下,不该把加载好的面板冲掉。
+      // Do not replace existing content with an error: a brief mobile network hiccup should not wipe out a loaded panel.
       toast(`刷新失败：${err.message}`, "error");
     }
   }
 }
 
-// 周数据的新鲜度按账号算,换账号就得重新拉。
+// Weekly freshness is per account, so switching accounts forces a refetch.
 function weeklyCacheKey(vid) {
   return `weekly:${vid}`;
 }
 
-// 书币余额独立请求,失败不阻塞奖励面板;vid 与 request 在发起时捕获,
-// 防止切换账号后旧响应落卡;静默刷新失败时保留旧值。
+// The coin balance is fetched separately so failure does not block the reward panel; vid and request are captured at call time
+// to keep stale responses from landing after an account switch; a failed silent refresh keeps the old value.
 async function loadBalance(vid, request, firstLoad) {
   try {
     const b = await api(`/api/accounts/${encodeURIComponent(vid)}/balance`);
@@ -1593,7 +1589,7 @@ function fmtDuration(sec) {
   return m > 0 ? `${m} 分钟` : `${sec} 秒`;
 }
 
-// 「读 30 分钟」「读 1 小时」「读 2 天」→ 秒数 / 天数，用于进度条。
+// "Read 30 minutes", "read 1 hour", "read 2 days" -> seconds/days for the progress bar.
 function parseLevelGoal(desc) {
   const sec = desc && desc.match(/读 (\d+) 分钟/);
   if (sec) return { seconds: Number(sec[1]) * 60 };
@@ -1604,8 +1600,8 @@ function parseLevelGoal(desc) {
   return {};
 }
 
-// 奖品描述:优先用 awardChoices 拼接(统一叫体验卡),无明细时用服务端原文
-// 并把"无限卡"替换为"体验卡"。
+// Reward description: prefer joining awardChoices (all called trial cards); without details, use the server text
+// and replace "unlimited card" with "trial card".
 function choicesDesc(a) {
   const choices = a.awardChoices || [];
   if (choices.length) {
@@ -1640,7 +1636,7 @@ function weeklyCard(a, weekly, prefs) {
   desc.textContent = choicesDesc(a);
   card.append(desc);
 
-  // 进度条:时长奖励按本周秒数,天数奖励按本周天数,封顶 100%。
+  // Progress bar: time rewards use this week's seconds, day rewards use this week's days, capped at 100%.
   if (goal.seconds || goal.days) {
     const done = goal.seconds ? weekly.readingTime : weekly.readingDay;
     const need = goal.seconds || goal.days;
@@ -1661,8 +1657,8 @@ function weeklyCard(a, weekly, prefs) {
     card.append(row);
   }
 
-  // 双按钮:书币 / 体验卡,点击保存每周的自动领取设置(写入数据库)。
-  // 选中项以描边色标识。
+  // Two buttons, coins/trial card; clicking saves the weekly auto-claim preference (written to the database).
+  // The selected option is marked with an outline color.
   const actions = document.createElement("div");
   actions.className = "reward-actions";
   for (const c of a.awardChoices || []) {
@@ -1677,7 +1673,7 @@ function weeklyCard(a, weekly, prefs) {
       btn.classList.add("claimable");
       btn.textContent = `${name} ${val}`;
     } else {
-      // 描边由保存的设置决定,与本周领取与否无关;换选后移到新选项,表示下周起自动领取它。
+      // The outline reflects the saved preference, not whether this week was claimed; changing it moves to the new option to auto-claim it from next week.
       const selected = prefChoice === c.choiceType;
       const claimedThisWeek = claimed && a.awardChooseType === c.choiceType;
       btn.classList.add(selected ? "selected" : "plain");
@@ -1695,12 +1691,12 @@ function weeklyCard(a, weekly, prefs) {
   return card;
 }
 
-// 本周每日阅读秒数渲染成迷你柱状图;柱子可聚焦,悬停或键盘聚焦时显示具体时长。
-// readDays 为周一到周日 7 项。
+// Render this week's daily reading seconds as a mini bar chart; bars are focusable and show the exact duration on hover or keyboard focus.
+// readDays has seven entries, Monday to Sunday.
 function renderWeekBars(root, readDays) {
   const labels = ["一", "二", "三", "四", "五", "六", "日"];
   const days = readDays.slice(-labels.length);
-  // 切回阅读页会再拉一次数据。天数没变就别拆掉重画,否则柱子会闪一下。
+  // Returning to the reading page refetches data. Do not tear down and redraw when the days are unchanged, or the bars flash.
   const signature = days.join(",");
   if (root.dataset.days === signature) return;
   root.dataset.days = signature;
@@ -1711,7 +1707,7 @@ function renderWeekBars(root, readDays) {
     return;
   }
   const max = Math.max(...days, 1);
-  // 仅拿到完整一周时才能把下标当作星期;今天为周几(0=周一)。
+  // The index maps to a weekday only with a full week; today's weekday is 0=Monday.
   const today = days.length === labels.length ? (new Date().getDay() + 6) % 7 : -1;
   const bars = document.createElement("div");
   bars.className = "week-bars";
@@ -1731,10 +1727,10 @@ function renderWeekBars(root, readDays) {
     const name = document.createElement("b");
     name.textContent = label;
     col.append(name);
-    // 没有阅读的日子只留空槽。2px 的底条看着像多出来的一道线。
+    // Days without reading keep an empty slot; a 2px baseline bar looks like an extra line.
     if (sec > 0) {
       const bar = document.createElement("i");
-      // 柱高上限与样式里槽的高度一致(40px)。
+      // Bar height cap matches the slot height in CSS (40px).
       bar.style.height = Math.max(4, Math.round((sec / max) * 40)) + "px";
       col.insertBefore(bar, name);
     }
@@ -1756,7 +1752,7 @@ function renderWeekly() {
     dayAwards: w.readdayAwards,
     rules: w.rewardRules,
   });
-  // 切回来又拉到同一份周数据时，奖励卡和柱子都别拆掉重画。
+  // When returning to the same weekly data, do not tear down and redraw reward cards or bars.
   if (sig === weeklySig) return;
   weeklySig = sig;
   $("#reading-stat-time").textContent = fmtDuration(w.readingTime);
@@ -1765,7 +1761,7 @@ function renderWeekly() {
   $("#reading-stat-month").textContent = fmtDuration((w.monthReadDaysDetail || {}).readTimes);
   const monthDays = ((w.monthReadDaysDetail || {}).readDays || []).filter((s) => s > 0).length;
   $("#reading-stat-month-detail").textContent = `本月有 ${monthDays} 天读过`;
-  // 无限卡剩余天数以详情缓存的会员卡信息为准;weekly 的 infiniteCard 不反映真实余额,仅兜底。
+  // Unlimited-card remaining days come from the cached member card in details; weekly's infiniteCard does not reflect the real balance and is only a fallback.
   const mc = readingCard || {};
   const ic = w.infiniteCard || {};
   if (mc.has) {
@@ -1803,7 +1799,7 @@ function renderWeekly() {
   }
 }
 
-/* ---------- 奖品选择（保存每周设置，由调度器自动领取） ---------- */
+/* ---------- Reward choice (save weekly preference; scheduler auto-claims) ---------- */
 
 function choiceLabel(choiceType, num) {
   return choiceType === 1 ? `体验卡 ${num} 天` : `书币 ${num} 个`;
@@ -1825,7 +1821,7 @@ async function saveRewardChoice(a, c, btn) {
   }
 }
 
-// 自动领取体验卡活动:保存失败时回滚勾选状态;无账号时不发无效请求。
+// Trial-card auto-claim activity: roll back the checkbox on save failure; send no pointless request without an account.
 $("#act-auto-claim").addEventListener("change", async (e) => {
   const enabled = e.target.checked;
   if (!readingAlias) {
@@ -1855,7 +1851,7 @@ $("#reading-goto-accounts").addEventListener("click", () => {
   loadAccounts(true);
 });
 
-/* ---------- 运行日志 ---------- */
+/* ---------- Logs ---------- */
 
 let logsTimer = null;
 let logsRenderedKey = "";
@@ -1865,7 +1861,7 @@ async function openLogs() {
   const sel = $("#log-alias");
   const current = sel.value;
   const accounts = allAccounts.length ? allAccounts : await api("/api/accounts").catch(() => []);
-  // 账号没变就不重建下拉:重建一次自绘下拉的文案会闪一下。
+  // Do not rebuild the dropdown when the account is unchanged; rebuilding the custom dropdown flashes its label.
   syncOptions(sel, [{ value: "", text: "全部账号" }]
     .concat(accounts.map((a) => ({ value: a.vid, text: displayName(a) }))), current);
   await loadLogs();
@@ -1877,15 +1873,15 @@ async function loadLogs(silent = false, force = false) {
   if ($("#log-alias").value) params.set("vid", $("#log-alias").value);
   if ($("#log-level").value) params.set("level", $("#log-level").value);
   const cacheKey = `logs:${params}`;
-  // 刚拉过就不用再拉一次:页面上本来就有每 10 秒一次的自动刷新。
+  // Skip the request if data was just fetched; the page already auto-refreshes every 10 seconds.
   if (!force && isFresh(cacheKey, 10000)) return;
   try {
     const logs = await api(`/api/logs?${params}`);
     markFresh(cacheKey);
     $("#logs-updated").textContent = `更新于 ${new Date().toLocaleTimeString("zh-CN", { hour12: false })}`;
-    // 自动刷新时内容没变就不重建 200 条 DOM,也不打断用户滚动位置。
+    // On auto-refresh, rebuild the 200 DOM rows only when content changes, and do not interrupt the user's scroll position.
     const key = `${params}|${logs.length}|${logs[0]?.id ?? ""}`;
-    // 切回本页时内容没变也不重建。silent 只用于自动刷新不打断滚动；这里两种都不拆 DOM。
+    // Returning to the page also avoids a rebuild when content is unchanged. silent only suppresses scroll reset during auto-refresh; neither path tears down the DOM here.
     if (key === logsRenderedKey && $("#logs-rows").childElementCount) return;
     logsRenderedKey = key;
     $("#logs-rows").textContent = "";
@@ -1947,7 +1943,7 @@ $("#logs-clear").addEventListener("click", async () => {
   }
 });
 
-/* ---------- 推送设置 ---------- */
+/* ---------- Push settings ---------- */
 
 const pushTypes = {
   bark: {
@@ -1959,11 +1955,11 @@ const pushTypes = {
     fields: [["bot_token", "Bot Token", true], ["chat_id", "Chat ID", true]],
   },
   serverchan: {
-    label: "Server酱", desc: "消息直达微信，免费版每天限 5 条",
+    label: "Server酱", desc: "消息直接送达，免费版每天限 5 条",
     fields: [["send_key", "SendKey", true]],
   },
   pushplus: {
-    label: "pushplus", desc: "微信公众号推送，需关注公众号",
+    label: "pushplus", desc: "推送服务，需先订阅",
     fields: [["token", "Token", true]],
   },
 };
@@ -1971,13 +1967,13 @@ const pushTypes = {
 let pushSig = "";
 
 async function loadPushChannels() {
-  // 刚拉过就不重复请求:切页时推送配置基本没变。
+  // Skip the request if data was just fetched; push config rarely changes between pages.
   if (isFresh("push", 60000)) return;
   let channels;
   try {
     channels = await api("/api/settings/push");
   } catch (err) {
-    // 已经有卡片就别换成报错:手机上网络偶尔抖一下,不该把填好的表单冲掉。
+    // Do not replace existing cards with an error: a brief mobile network hiccup should not wipe out a filled-in form.
     if ($("#push-list").querySelector(".push-card")) {
       toast(`推送配置刷新失败：${err.message}`, "error");
       return;
@@ -1996,7 +1992,7 @@ async function loadPushChannels() {
   if (summary) summary.textContent = `${enabledCount}/${Object.keys(pushTypes).length} 个渠道已开启`;
   const sig = JSON.stringify(channels);
   const list = $("#push-list");
-  // 配置没变就保留表单，避免输入框和开关闪一下，也免得清掉还没保存的草稿。
+  // Keep the form when config is unchanged, avoiding flashes on inputs and switches and preserving unsaved drafts.
   if (sig === pushSig && list.querySelector(".push-card")) return;
   pushSig = sig;
   list.textContent = "";
@@ -2087,7 +2083,7 @@ async function saveChannel(type, enabled, params, btn) {
       method: "POST",
       body: JSON.stringify({ type, enabled, params }),
     });
-    // 配置变了,缓存作废,下次回到本页要重新拉。
+    // Config changed, so invalidate the cache; the next visit to this page must refetch.
     dropFresh("push");
     pushSig = "";
     toast(enabled ? "已开启" : "配置已保存（未开启）", "ok");
@@ -2097,10 +2093,10 @@ async function saveChannel(type, enabled, params, btn) {
   setBusy(btn, false);
 }
 
-/* ---------- 启动 ---------- */
+/* ---------- Bootstrap ---------- */
 
 renderIcons();
-// URL 带合法视图 hash 时直达对应页(如刷新前停在「运行日志」),否则落在「我的账号」。
+// A valid view hash opens that page directly (e.g. reload while on Logs); otherwise land on Accounts.
 const initialView = location.hash.slice(1);
 if (VIEW_NAMES.includes(initialView)) {
   routeView(initialView);

@@ -58,7 +58,7 @@ func syncProfile(ctx context.Context, db *sql.DB, client *upstream.Client, c *st
 		}
 		return cookie, nil
 	}
-	// 续期结果由 client.OnRefresh 落库,这里只需换用新凭据。
+	// Refreshes are persisted by client.OnRefresh; here we only switch to the new credentials.
 	refresh := func() error {
 		next, err := client.Refresh(ctx, creds)
 		if err != nil {
@@ -91,7 +91,8 @@ func syncProfile(ctx context.Context, db *sql.DB, client *upstream.Client, c *st
 	return saveProfile(db, c.Vid, raw)
 }
 
-// 既有账号的资料由独立流程补充,账号列表加载不等待微信读书接口。
+// Profiles for existing accounts are filled in by a separate flow; loading the account
+// list does not wait on the upstream API.
 func (s *Server) handleSyncProfile(w http.ResponseWriter, r *http.Request) {
 	c, err := store.Load(s.db, r.PathValue("vid"))
 	if errors.Is(err, store.ErrNotFound) {

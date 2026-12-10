@@ -1,4 +1,4 @@
-// 日志查询 API 与 Server 级别的统一日志入口:写 SQLite(供日志页查看)+ 打到进程 stdout。
+// Log query API and the Server-wide logging entry point: writes to SQLite (for the log page) and process stdout.
 package web
 
 import (
@@ -11,7 +11,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/store"
 )
 
-// logf 是 Server 内所有组件写日志的统一入口。
+// logf is the single logging entry point for all components in Server.
 func (s *Server) logf(level, source, vid, format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	store.AddLog(s.db, level, source, vid, message)

@@ -11,10 +11,11 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// handleAccountDetails 返回账号详情(用户信息/会员卡/书架)。
+// handleAccountDetails returns account details (user info, membership card, shelf).
 //
-// GET 走数据库缓存,毫秒级响应;POST 强制回源微信读书并更新缓存,
-// 前端「刷新数据」按钮走 POST。缓存不存在时 GET 也会回源并落库。
+// GET serves from the database cache with millisecond latency; POST forces a fetch from
+// upstream and updates the cache. The frontend "refresh data" button uses POST. When no
+// cache exists, GET also fetches from upstream and persists the result.
 func (s *Server) handleAccountDetails(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
 	c, err := store.Load(s.db, vid)
@@ -44,7 +45,7 @@ func (s *Server) handleAccountDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 采集途中的续期已由 OnRefresh 落库。
+	// Refreshes during collection are persisted by OnRefresh.
 	d, err := s.client.Details(r.Context(), toUpstream(c))
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
@@ -65,18 +66,18 @@ func (s *Server) handleAccountDetails(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// persistDetails 把采集结果写入详情缓存与资料缓存;失败项记入 d.Errs。
-// 缓存写入失败不影响本次返回,前端下次仍可强制刷新。
+// persistDetails writes collected results to the details and profile caches; failed items go into d.Errs.
+// A cache write failure does not affect this response; the frontend can force a refresh next time.
 func persistDetails(db *sql.DB, vid string, d *upstream.Details) {
 	var shelfJSON []byte
 	if _, failed := d.Errs["shelf"]; !failed {
-		// 书架拉取失败时传空,保留旧缓存而不是写入空书架。
+		// Pass nil when the shelf fetch failed, preserving the old cache instead of writing an empty shelf.
 		shelfJSON, _ = json.Marshal(d.Shelf)
 	}
 	if err := store.SaveDetailsCache(db, vid, d.User, d.Card, shelfJSON); err != nil {
 		d.Errs["cache"] = "缓存写入失败: " + err.Error()
 	}
-	// 同步显示名称/头像缓存(独立于详情缓存,列表页用)。
+	// Also update the display name/avatar cache (separate from the details cache, used by the list page).
 	if len(d.User) > 0 {
 		if err := saveProfile(db, vid, d.User); err != nil {
 			d.Errs["profile"] = "保存用户资料失败"

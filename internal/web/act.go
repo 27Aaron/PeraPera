@@ -1,4 +1,4 @@
-// 「我的阅读」页 API:体验卡活动的自动领取开关与调度。
+// API for the "My Reading" page: auto-claim switch and scheduler for trial-card campaigns.
 package web
 
 import (
@@ -12,11 +12,12 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// actAutoClaimKey 是「自动领取体验卡活动」开关在 perapera_setting 的键前缀,值为 "1"/"0"。
+// actAutoClaimKey is the perapera_setting key prefix for the "auto-claim trial-card campaigns" switch; the value is "1"/"0".
 const actAutoClaimKey = "act_auto_claim:"
 
-// handleActAutoClaim 保存自动领取开关。body: {"enabled":true}
-// 开启后调度器周期扫描送体验卡活动(热门书单、飙升榜),有可领的自动领取。
+// handleActAutoClaim saves the auto-claim switch. Body: {"enabled":true}
+// When enabled, the scheduler periodically scans trial-card campaigns (hot list, soaring
+// list) and claims anything available.
 // POST /api/accounts/{vid}/act/auto-claim
 func (s *Server) handleActAutoClaim(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
@@ -50,14 +51,14 @@ func (s *Server) handleActAutoClaim(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": body.Enabled})
 }
 
-// actAutoClaimOn 读取账号的自动领取开关。
 func (s *Server) actAutoClaimOn(vid string) bool {
 	v, err := store.GetSetting(s.db, actAutoClaimKey+vid)
 	return err == nil && v == "1"
 }
 
-// StartSendInfiniteScheduler 启动体验卡活动自动领取循环:启动 2 分钟后首轮,
-// 此后每 30 分钟扫描一遍开启开关的账号。活动按天重置,半小时粒度足够及时。
+// StartSendInfiniteScheduler starts the trial-card campaign auto-claim loop: the first round
+// runs 2 minutes after startup, then accounts with the switch enabled are scanned every 30
+// minutes. Campaigns reset daily, so half-hour granularity is timely enough.
 func (s *Server) StartSendInfiniteScheduler(ctx context.Context) {
 	go func() {
 		select {
@@ -79,8 +80,9 @@ func (s *Server) StartSendInfiniteScheduler(ctx context.Context) {
 	}()
 }
 
-// claimSendInfiniteOnce 执行一轮:对每个开启开关的账号,逐个活动查询,
-// 可领即领并记日志。失败仅记日志,下一轮自然重试。
+// claimSendInfiniteOnce runs one round: for each account with the switch enabled, query each
+// campaign and claim it when available, logging the result. Failures are only logged; the
+// next round retries naturally.
 func (s *Server) claimSendInfiniteOnce(ctx context.Context) {
 	accounts, err := store.List(s.db)
 	if err != nil {
@@ -102,7 +104,7 @@ func (s *Server) claimSendInfiniteOnce(ctx context.Context) {
 	}
 }
 
-// claimSendInfiniteFor 处理单个账号的单个活动:查询(带续期)→ 可领则领取。
+// claimSendInfiniteFor handles one campaign for one account: query (with refresh), then claim if available.
 func (s *Server) claimSendInfiniteFor(ctx context.Context, vid string, act upstream.SendInfiniteActivity) {
 	var state upstream.SendInfiniteState
 	if _, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {

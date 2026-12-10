@@ -1,4 +1,5 @@
-// 推送设置的 API 层:四类渠道固定平铺,按类型读写配置、发送测试、广播会话结果。
+// Push settings API layer: four fixed channel types returned flat; per-type config
+// read/write, test sends, and session result broadcasts.
 package web
 
 import (
@@ -27,8 +28,8 @@ type pushSaveBody struct {
 	Params  map[string]string `json:"params"`
 }
 
-// handlePushChannels GET 返回四类渠道的完整配置(未保存过的填默认值);
-// POST 按类型保存配置,启用时校验必填参数。
+// handlePushChannels GET returns the full config for the four channel types (defaults for
+// unsaved ones); POST saves config by type and validates required params when enabled.
 func (s *Server) handlePushChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		s.handlePushSave(w, r)
@@ -76,7 +77,7 @@ func (s *Server) handlePushSave(w http.ResponseWriter, r *http.Request) {
 	for key, value := range body.Params {
 		params[key] = strings.TrimSpace(value)
 	}
-	// 只在启用时要求必填参数:停用状态下允许先留着半成品配置。
+	// Require required params only when enabled: disabled channels may keep a half-finished config.
 	if body.Enabled {
 		for _, key := range notify.RequiredParams(body.Type) {
 			if params[key] == "" {
@@ -103,8 +104,9 @@ func (s *Server) handlePushSave(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handlePushTest 向指定渠道发送一条测试消息,验证参数是否可用。
-// 请求体可携带 params(界面当前填写的值),未保存的修改也能即时验证。
+// handlePushTest sends a test message to the given channel to verify the params.
+// The request body may carry params (the values currently entered in the UI), so unsaved
+// edits can be tested immediately.
 func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 	chType := r.PathValue("type")
 	if !notify.ValidType(chType) {
@@ -129,14 +131,15 @@ func (s *Server) handlePushTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if err := notify.Send(ctx, chType, params, "perapera 测试通知", "收到这条消息说明推送配置有效。"); err != nil {
+	if err := notify.Send(ctx, chType, params, "PeraPera 测试通知", "收到这条消息说明推送配置有效。"); err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// notifyFarmResult 向所有启用的渠道广播阅读会话结果。尽力而为:单渠道失败只记日志。
+// notifyFarmResult broadcasts reading session results to all enabled channels. Best effort: a
+// single channel failure is only logged.
 func (s *Server) notifyFarmResult(vid, level, title, body string) {
 	channels, err := store.ListEnabledPushChannels(s.db)
 	if err != nil || len(channels) == 0 {
@@ -149,7 +152,7 @@ func (s *Server) notifyFarmResult(vid, level, title, body string) {
 		emblem = "⚠️ "
 	}
 	for _, ch := range channels {
-		// 每个渠道独立计时,避免前一个慢渠道耗尽整轮通知的超时时间。
+		// Each channel gets its own timeout so one slow channel cannot exhaust the whole notification round.
 		channelCtx, channelCancel := context.WithTimeout(ctx, 15*time.Second)
 		var params map[string]string
 		if err := json.Unmarshal([]byte(ch.Params), &params); err != nil {
@@ -165,7 +168,7 @@ func (s *Server) notifyFarmResult(vid, level, title, body string) {
 	}
 }
 
-// readingBookTitle 从书架缓存解析书名,解析不到时退回 bookID。
+// readingBookTitle resolves the book title from the shelf cache, falling back to bookID.
 func (s *Server) readingBookTitle(vid, bookID string) string {
 	c, err := store.Load(s.db, vid)
 	if err != nil {

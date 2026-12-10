@@ -12,8 +12,8 @@ func TestNewerVersion(t *testing.T) {
 		{"v0.1.1", "0.1.2", false},
 		{"v0.2.0", "0.1.9", true},
 		{"v1.0.0", "0.9.9", true},
-		{"v0.1.10", "0.1.9", true},      // 数值比较,不是字典序
-		{"v0.1.3-beta", "0.1.2", false}, // 非稳定标签不提示更新
+		{"v0.1.10", "0.1.9", true},      // numeric comparison, not lexicographic
+		{"v0.1.3-beta", "0.1.2", false}, // unstable tags do not trigger an update notice
 		{"", "0.1.2", false},
 		{"v0.1", "0.1.2", false},
 	}
