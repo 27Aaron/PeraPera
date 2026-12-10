@@ -1,4 +1,4 @@
-// Package web 提供账号管理与阅读任务 API。
+// Package web provides account management and reading task APIs.
 package web
 
 import (
@@ -25,7 +25,7 @@ import (
 //go:embed static
 var staticFiles embed.FS
 
-// Server 是 Web UI 的 HTTP 服务。
+// Server is the HTTP service for the Web UI.
 type Server struct {
 	db                 *sql.DB
 	client             *upstream.Client
@@ -36,11 +36,13 @@ type Server struct {
 	farms              map[string]*farmSessionHandle
 	challengeMu        sync.Mutex
 	challengeBackoff   map[string]time.Time
-	// weeklyBlocks 记录本周已被官方拒绝领取的档位(vid|档位ID → ISO 周键),
-	// 避免调度器在同一领取窗口内反复重试被拒的奖品选择(issue #102)。
+	// weeklyBlocks records levels whose claims the service rejected this week
+	// (vid|levelID -> ISO week key), preventing the scheduler from retrying rejected prize
+	// choices repeatedly within the same claim window (issue #102).
 	weeklyBlockMu sync.Mutex
 	weeklyBlocks  map[string]string
-	// Web 登录失败退避状态(连续失败计数与锁定期),见 auth.go 的 loginMarkResult。
+	// Web login failure backoff state (consecutive failure count and lock period); see
+	// loginMarkResult in auth.go.
 	loginMu        sync.Mutex
 	loginFailures  int
 	loginLockUntil time.Time
@@ -63,8 +65,9 @@ func New(db *sql.DB) *Server {
 	return s
 }
 
-// persistRefreshed 是所有凭据刷新的唯一落库点:无论刷新发生在阅读会话、详情采集
-// 还是奖励领取中,轮换出的 refreshToken 都立即写库,进程随后崩溃也不会丢会话。
+// persistRefreshed is the single persistence point for all credential refreshes: whether the
+// refresh happens in a reading session, details collection, or reward claim, the rotated
+// refreshToken is written immediately so a crash does not lose the session.
 func (s *Server) persistRefreshed(next *upstream.Credentials) {
 	if err := store.UpdateTokens(s.db, next.Vid, next.AccessToken, next.RefreshToken, next.DeviceID); err != nil {
 		s.logf("error", "auth", next.Vid, "续期凭据落库失败: %v", err)
@@ -79,7 +82,8 @@ func (s *Server) Handler() http.Handler {
 		panic("web: embedded static missing: " + err.Error())
 	}
 	mux := http.NewServeMux()
-	// 页面本身不缓存，改版后打开就是新的。样式、脚本和图标的地址带版本号，加载过就可以长期缓存。
+	// Pages themselves are not cached, so a new build is served immediately. Styles, scripts,
+	// and icons have versioned URLs and can be cached long-term once loaded.
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("GET /{$}", s.handleAppPage)
 	mux.HandleFunc("GET /font.css", versionedStatic(sub, "font.css"))
@@ -137,7 +141,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 <title>登录 · PeraPera</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <script>
-  // 与主界面一致：优先用户手动选择的主题，其次跟随系统。
+  // Match the main UI: use the user's saved theme, then fall back to the system preference.
   document.documentElement.dataset.theme =
     localStorage.getItem("perapera-theme") ||
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -168,7 +172,8 @@ button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset
 .error{padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--err) 12%,transparent);color:var(--err);font-size:13px;margin-bottom:12px}
 </style>
 <script>
-  // 与主界面一致：字库没在绘制前就绪就改走系统字体，不要先系统字体再换今楷。
+  // Match the main UI: fall back to system fonts if the webfont is not ready before
+  // the first paint, instead of flashing the fallback and then swapping.
   (function () {
     var sample = '400 15px "TsangerJinKai02"';
     var text = "欢迎回来";
@@ -187,7 +192,7 @@ button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset
   <div class="brand">
     <img src="/favicon.png" alt="">
     <h1>欢迎回来</h1>
-    <p>登录后管理你的微信读书账号</p>
+    <p>登录后管理你的阅读账号</p>
   </div>` + errMsg + `
   <form method="post">
     <label for="username">账号</label>
@@ -226,8 +231,9 @@ func (s *Server) handleAppPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(versionAssetURLs(string(b))))
 }
 
-// versionAssetURLs 给页面里的静态地址加上内容指纹。内容变了地址就变了,
-// 浏览器不会再拿旧缓存;地址不变就还能长期缓存。
+// versionAssetURLs adds a content fingerprint to static URLs in the page. When content
+// changes the URL changes, so browsers never reuse an old cache; when the URL is unchanged it
+// can still be cached long-term.
 func versionAssetURLs(html string) string {
 	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.png"} {
 		html = strings.ReplaceAll(html, `"/`+name+`"`, `"/`+name+`?v=`+assetVersion(name)+`"`)
@@ -235,9 +241,10 @@ func versionAssetURLs(html string) string {
 	return html
 }
 
-// assetVersion 按文件内容算一个短指纹。之前用应用版本号做地址,
-// 本地改完 app.js 刷新还是旧代码:地址没变,浏览器就一直用一年期的 immutable 缓存。
-var assetVersions sync.Map // 文件名 -> 指纹
+// assetVersion computes a short fingerprint from file content. The app version used to be the
+// URL parameter, but after editing app.js locally a refresh still served old code: the URL did
+// not change, so browsers kept using the one-year immutable cache.
+var assetVersions sync.Map // filename -> fingerprint
 
 func assetVersion(name string) string {
 	if v, ok := assetVersions.Load(name); ok {
@@ -252,8 +259,9 @@ func assetVersion(name string) string {
 	return v
 }
 
-// versionedStatic 只在 ?v= 等于当前内容指纹时改成长期缓存。
-// 地址不带指纹或指纹不对时，外层 noStore 留下的 no-store 继续生效。
+// versionedStatic switches to long-term caching only when ?v= matches the current content
+// fingerprint. When the URL has no fingerprint or a stale one, the no-store header set by the
+// outer noStore still applies.
 func versionedStatic(sub fs.FS, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("v") == assetVersion(name) {
@@ -263,7 +271,7 @@ func versionedStatic(sub fs.FS, name string) http.HandlerFunc {
 	}
 }
 
-// noStore 给页面和接口加上不缓存的头，避免改版后还要强制刷新。
+// noStore adds no-cache headers to pages and APIs so a new build does not require a hard refresh.
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("cache-control", "no-store")
@@ -436,7 +444,7 @@ func (s *Server) handleAccountToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ---- 扫码登录会话 ----
+// ---- QR login sessions ----
 
 func (s *Server) handleStartLogin(w http.ResponseWriter, r *http.Request) {
 	id, err := s.logins.start()
@@ -444,8 +452,9 @@ func (s *Server) handleStartLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	// 等二维码就绪再返回:前端拿到 qr_url 时 PNG 必定存在,
-	// 票据阶段的即时失败也在这里直接报给用户。
+	// Wait for the QR code to be ready before responding: once the frontend has qr_url, the
+	// PNG is guaranteed to exist, and immediate failures during ticket creation are reported
+	// to the user here.
 	if err := s.logins.waitQR(r.Context(), id, 8*time.Second); err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return

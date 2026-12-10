@@ -1,28 +1,27 @@
-/* ---------- 设计令牌 ---------- */
+/* ---------- Design tokens ---------- */
 :root {
   color-scheme: light;
   --bg: #f4f3ee;
-  /* 页面:暖纸色,白卡片靠更亮一档浮起来,不再靠描边 */
+  /* Page: warm paper tone; white cards float one step brighter instead of relying on borders */
   --surface: #ffffff;
-  /* 卡片 */
   --surface-2: #ece9df;
-  /* 卡片里的小块、次级按钮 */
+  /* Small blocks inside cards, secondary buttons */
   --chrome: #ece9df;
-  /* 侧栏:比页面再沉一档,和内容分开 */
+  /* Sidebar: one step darker than the page to separate it from content */
   --text: #1f1e1b;
   --text-dim: #6c665e;
-  /* 次级文字:对侧栏约 4.7:1,对卡片约 5.7:1 */
+  /* Secondary text: about 4.7:1 on the sidebar, 5.7:1 on cards */
   --border: color-mix(in srgb, var(--text) 10%, transparent);
-  /* 分隔线:同一道半透明线,换表面也不变浓 */
+  /* Divider: one translucent line that does not intensify on other surfaces */
   --border-strong: #877f73;
-  /* 输入控件边界:对侧栏约 3.2:1(WCAG 1.4.11) */
+  /* Input border: about 3.2:1 on the sidebar (WCAG 1.4.11) */
   --accent: #a14f32;
-  /* 赤陶。色板 #c15f3c 同色相加深,小字和按钮白字才过 4.5:1 */
+  /* Terracotta. The palette's #c15f3c darkened in hue so small text and white button text clear 4.5:1 */
   --accent-strong: #8f462d;
   --accent-soft: #f4eae6;
   --on-accent: #ffffff;
   --ok: #556e49;
-  /* 绿、黄、红取色板的色相,加深到能当小字 */
+  /* Green, yellow, and red use the palette's hues, darkened enough for small text */
   --warn: #81621d;
   --err: #ae4538;
   --radius-sm: 12px;
@@ -31,7 +30,7 @@
   --radius-card: 28px;
   --shadow: 0 1px 2px rgba(31, 30, 27, 0.05), 0 10px 28px rgba(31, 30, 27, 0.06);
   --shadow-float: 0 12px 40px rgba(31, 30, 27, 0.16);
-  /* 浮层只模糊底下的内容,再罩一层淡底。不另画高光。 */
+  /* Overlays blur only what is beneath them and add a light tint. No extra highlight. */
   --glass: color-mix(in srgb, #f7f4ee 72%, transparent);
   --glass-line: color-mix(in srgb, #1f1e1b 10%, transparent);
   --glass-blur: blur(36px) saturate(1.5);
@@ -46,16 +45,16 @@
 html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #121212;
-  /* 页面最深;往上只提亮,深色里再嵌更暗会像一个洞 */
+  /* Darkest surface; only lighten upward, since a darker inset in dark mode looks like a hole */
   --surface: #1f1e1b;
   --surface-2: #2a2824;
   --chrome: #191919;
   --text: #f4f3ee;
   --text-dim: #a79b8b;
-  /* 次级文字:对卡片约 6.1:1,满足 WCAG AA */
+  /* Secondary text: about 6.1:1 on cards, meeting WCAG AA */
   --border: color-mix(in srgb, var(--text) 12%, transparent);
   --border-strong: #817569;
-  /* 输入控件边界:对浅一档的块约 3.3:1(WCAG 1.4.11) */
+  /* Input border: about 3.3:1 on one-step-lighter blocks (WCAG 1.4.11) */
   --accent: #de7356;
   --accent-strong: #e2856b;
   --accent-soft: #322621;
@@ -63,7 +62,7 @@ html[data-theme="dark"] {
   --ok: #9caf88;
   --warn: #d8b86a;
   --err: #dc7568;
-  /* 色板红略提亮,贴在浅一档的块上仍过 4.5:1 */
+  /* Palette red slightly lightened; still clears 4.5:1 on one-step-lighter blocks */
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.28);
   --shadow-float: 0 16px 44px rgba(0, 0, 0, 0.46);
   --glass: color-mix(in srgb, #141210 68%, transparent);
@@ -74,12 +73,12 @@ html[data-theme="dark"] {
   --scroll-thumb-hover: var(--accent);
 }
 
-/* 字库在时限内没到：整页改走系统字体，并且不再中途换回去。 */
+/* Font missed its deadline: switch the whole page to system fonts and do not swap back later. */
 html.font-fallback {
   --font-sans: system-ui, sans-serif;
 }
 
-/* ---------- 基础重置 ---------- */
+/* ---------- Base reset ---------- */
 *,
 *::before,
 *::after {
@@ -87,7 +86,7 @@ html.font-fallback {
 }
 
 html {
-  /* 根节点也铺底色。只铺 body 时,切换主题会先露出浏览器默认画布,闪一下。 */
+  /* Paint the root too. With only body painted, a theme switch briefly exposes the browser's default canvas. */
   background: var(--bg);
 }
 
@@ -111,7 +110,7 @@ button {
   cursor: pointer;
 }
 
-/* 键盘用户跳过侧边栏直达主内容;平时移出视口,聚焦时浮出。 */
+/* Keyboard users skip the sidebar and jump to main content; off-screen normally, visible on focus. */
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -162,7 +161,7 @@ select:focus-visible {
   opacity: 0.75;
 }
 
-/* 自绘滚动条：所有可滚动区域共用同一套视觉 */
+/* Custom scrollbars: one visual style shared by all scrollable areas */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
@@ -194,7 +193,7 @@ select:focus-visible {
   background: transparent;
 }
 
-/* ---------- 侧边栏 ---------- */
+/* ---------- Sidebar ---------- */
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -202,7 +201,7 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   background: var(--chrome);
-  /* 靠底色和页面分开。1px 竖线在深色里会像一道切口。 */
+  /* Separate from the page by background color. A 1px vertical line looks like a cut in dark mode. */
   padding: 28px 16px 20px;
 }
 
@@ -260,7 +259,7 @@ select:focus-visible {
   color: var(--accent);
 }
 
-/* 激活项左缘的色条,选中靠标记而不是整行铺一层强调色。 */
+/* Accent bar on the active item's left edge; selection is marked instead of filling the whole row. */
 .nav-item.active::before {
   content: "";
   position: absolute;
@@ -273,7 +272,7 @@ select:focus-visible {
   background: var(--accent);
 }
 
-/* 窄屏才显示的导航开关,桌面端隐藏 */
+/* Nav toggle shown only on narrow screens; hidden on desktop */
 .nav-toggle {
   display: none;
 }
@@ -318,7 +317,7 @@ select:focus-visible {
   background: var(--surface);
 }
 
-/* ---------- 主区 ---------- */
+/* ---------- Main area ---------- */
 .workspace {
   margin-left: 216px;
   min-height: 100vh;
@@ -342,13 +341,13 @@ main {
   width: 100%;
 }
 
-/* 所有页面沿用同一内容坐标，面板与页面标题严格对齐 */
+/* All pages share the same content axis so panels align exactly with page titles */
 .view>.panel,
 .view>.banner {
   width: 100%;
 }
 
-/* ---------- 页面头(全站统一模板:标题坐标固定) ---------- */
+/* ---------- Page header (site-wide template: fixed title position) ---------- */
 .page-head {
   display: flex;
   align-items: center;
@@ -381,7 +380,7 @@ main {
   color: var(--text-dim);
 }
 
-/* ---------- 面板与通用组件 ---------- */
+/* ---------- Panels and shared components ---------- */
 .panel {
   background: var(--surface);
   border: 0;
@@ -409,7 +408,7 @@ main {
   color: var(--accent);
 }
 
-/* 面板栏右侧的补充说明(如“本周已读 1 小时”),数字部分用强调色。 */
+/* Supporting note on the right of a panel bar (e.g. "read 1 hour this week"); numbers use the accent color. */
 .panel-note {
   font-size: 13px;
   color: var(--text-dim);
@@ -437,7 +436,7 @@ main {
   justify-content: space-between;
 }
 
-/* 将阅读操作区与书籍列表拉开，保持底部留白均衡 */
+/* Separate the reading actions from the book list and balance the bottom whitespace */
 #challenge-panel>.panel-foot {
   margin-top: 0;
 }
@@ -510,7 +509,7 @@ main {
   width: 100%;
 }
 
-/* 异步操作中的按钮:禁用并显示转圈指示,文字保持占位避免宽度跳动 */
+/* Async button: disabled with a spinner; keep the label in place to avoid width changes */
 .btn.loading {
   position: relative;
   color: transparent;
@@ -582,7 +581,7 @@ main {
   font-size: 12px;
 }
 
-/* ---------- 自绘下拉 ---------- */
+/* ---------- Custom dropdown ---------- */
 
 .dd {
   position: relative;
@@ -670,7 +669,6 @@ main {
   color: var(--accent);
 }
 
-/* 开关滑块 */
 .switch {
   position: relative;
   display: inline-block;
@@ -702,7 +700,7 @@ main {
   top: 50%;
   border-radius: 50%;
   background: #fff;
-  /* 阴影放在正中。向下偏移会把圆点底下的轨道压暗,看起来偏上。 */
+  /* Center the shadow. A downward offset darkens the track under the knob and makes it look high. */
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18);
   transform: translateY(-50%);
   transition: transform 0.18s;
@@ -722,7 +720,6 @@ main {
   color: var(--text-dim);
 }
 
-/* 仅屏幕阅读器可见的文本 */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -735,7 +732,7 @@ main {
   border: 0;
 }
 
-/* 加载骨架屏:替代"正在加载…"纯文本,让等待期间布局保持稳定 */
+/* Loading skeleton: replaces plain "loading" text and keeps layout stable while waiting */
 .skeleton-lines {
   display: grid;
   gap: 10px;
@@ -757,14 +754,14 @@ main {
   width: 56%;
 }
 
-/* 卡片形状的骨架:尺寸贴近真实卡片,加载完成时布局几乎不跳动 */
+/* Card-shaped skeleton: sized close to the real cards so layout barely shifts on load */
 .skeleton-cards {
-  /* 外层是奖励/书籍网格:骨架容器横跨整行,避免被压成单列 */
+  /* Outer reward/book grid: the skeleton spans the full row so it is not squeezed into one column */
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
   gap: 12px;
-  /* 间距与 .reward-grid 一致,加载完成时卡片不跳位。 */
+  /* Same spacing as .reward-grid so cards do not jump when loading finishes. */
   padding: 18px 20px 22px;
 }
 
@@ -809,7 +806,7 @@ main {
   font-size: 12px;
 }
 
-/* ---------- 账号列表 ---------- */
+/* ---------- Account list ---------- */
 .account-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -825,7 +822,7 @@ main {
 
 #view-accounts .panel-bar {
   border-bottom: 0;
-  /* 面板是透明的,标题和账号卡与页头左缘对齐。 */
+  /* The panel is transparent; titles and account cards align with the page header's left edge. */
   padding: 0 0 12px;
   min-height: 0;
 }
@@ -949,7 +946,7 @@ main {
   background: var(--surface);
 }
 
-/* 搜索没命中的行是藏起来不是删掉,别让它再占位。 */
+/* Rows that do not match the search are hidden, not removed; keep them out of layout. */
 .account-row[hidden] {
   display: none;
 }
@@ -1067,7 +1064,7 @@ main {
   color: var(--ok);
 }
 
-/* ok 徽章的圆点带呼吸脉冲,提示凭据状态是「活」的。 */
+/* The ok badge dot pulses to signal that the credential is live. */
 .badge.ok::before {
   animation: badge-pulse 2.4s ease-in-out infinite;
 }
@@ -1076,7 +1073,7 @@ main {
   color: var(--warn);
 }
 
-/* 当前账号:各页默认跟着它走,标出来免得切页后忘了用的是哪个。 */
+/* Current account: pages follow it by default; mark it so the active account is not forgotten after switching pages. */
 .badge.current {
   color: var(--accent);
 }
@@ -1092,7 +1089,7 @@ main {
   }
 }
 
-/* ---------- 登录弹窗 ---------- */
+/* ---------- Login dialog ---------- */
 .dialog {
   border: 0;
   border-radius: 28px;
@@ -1159,7 +1156,7 @@ main {
 }
 
 #qr-img {
-  /* 二维码尽量放大,手机上更好扫;原图 360px,放大后仍然清晰。 */
+  /* Scale the QR code up for easier scanning on phones; the 360px source stays sharp. */
   width: min(100%, 256px);
   height: auto;
   aspect-ratio: 1;
@@ -1200,7 +1197,6 @@ main {
   padding: 11px;
 }
 
-/* 确认对话框:说明文字 + 并排的取消/确认按钮 */
 .confirm-message {
   margin: 0;
   color: var(--text-dim);
@@ -1219,7 +1215,7 @@ main {
   padding: 11px;
 }
 
-/* ---------- 详情弹窗 ---------- */
+/* ---------- Details dialog ---------- */
 .dialog-wide {
   width: min(900px, calc(100vw - 48px));
 }
@@ -1370,7 +1366,7 @@ main {
   white-space: nowrap;
 }
 
-/* ---------- 阅读挑战 ---------- */
+/* ---------- Reading challenge ---------- */
 .banner {
   display: flex;
   align-items: center;
@@ -1407,13 +1403,13 @@ main {
   color: var(--ok);
 }
 
-/* 开启中的横幅:状态点呼吸脉冲,与凭据徽章同一节奏。 */
+/* Active banner: the status dot pulses at the same rhythm as the credential badge. */
 .banner.on .banner-state::before {
   animation: badge-pulse 2.4s ease-in-out infinite;
 }
 
-/* 开启中的横幅右上加一枚琥珀光斑,呼应仪表盘的活力感;
-   纯装饰,不响应指针,溢出部分随圆角裁掉。 */
+/* Active banner gets an amber glow at the top right to echo the dashboard's vitality;
+   purely decorative, ignores the pointer, and overflow is clipped by the radius. */
 .banner.on {
   position: relative;
   overflow: hidden;
@@ -1508,7 +1504,7 @@ main {
   align-content: start;
 }
 
-/* 未选账号或书单为空时,给网格一个可感知的呼吸区,面板不塌成一条缝。 */
+/* With no account selected or an empty shelf, give the grid a perceptible breathing area so the panel does not collapse to a sliver. */
 .book-grid:empty::after {
   content: "选择账号后加载书单";
   place-self: center;
@@ -1541,7 +1537,7 @@ main {
   position: relative;
   cursor: pointer;
   min-width: 0;
-  /* 大书架(数百本)跳过屏外卡片的布局与绘制;估算高度取封面 133px + 标题约 37px。 */
+  /* Large shelves (hundreds of books) skip layout and paint for off-screen cards; estimated height is 133px cover + about 37px title. */
   content-visibility: auto;
   contain-intrinsic-size: auto 170px;
 }
@@ -1598,7 +1594,7 @@ main {
   font-size: 24px;
 }
 
-/* ---------- 日志 ---------- */
+/* ---------- Logs ---------- */
 .logs-toolbar {
   display: flex;
   align-items: center;
@@ -1609,15 +1605,15 @@ main {
 .logs-header,
 .log-row {
   display: grid;
-  /* 每一行是各自的网格,列宽必须是定值才能上下对齐。 */
+  /* Each row is its own grid, so column widths must be fixed to align vertically. */
   grid-template-columns: 124px 52px 88px 104px minmax(0, 1fr);
   gap: 20px;
   align-items: center;
   padding: 0 20px;
 }
 
-/* 支持子网格时,所有行共用一组按内容收窄的列:前四列不再占掉一半宽度,
-   省下的都给最常被截断的内容列。 */
+/* With subgrid support, all rows share content-sized columns: the first four no longer take half the width,
+   and the saved space goes to the content column that gets truncated most. */
 @supports (grid-template-columns: subgrid) {
   @media (min-width: 781px) {
     .logs-list {
@@ -1643,7 +1639,7 @@ main {
       grid-template-columns: subgrid;
     }
 
-    /* 警告和错误级别加一层同色淡底,一屏日志里先被看到;info 保持素净。 */
+    /* Warn and error levels get a tinted background in their own color to stand out in a screen of logs; info stays plain. */
     .log-warn .log-level,
     .log-error .log-level {
       justify-self: start;
@@ -1655,8 +1651,8 @@ main {
 }
 
 .logs-header {
-  /* 表头留在滚动容器内并吸顶:与数据行共用同一列宽,不会错位。
-     底色与卡片同色,滚动时遮住下方滚过的行。 */
+  /* Keep the header inside the scroll container and sticky: it shares column widths with data rows, so nothing misaligns.
+     Its background matches the card to cover rows scrolling underneath. */
   position: sticky;
   top: 0;
   z-index: 2;
@@ -1669,7 +1665,7 @@ main {
 }
 
 .logs-list {
-  /* 高度由日志面板的 flex 布局分配,加载前后保持一致,避免布局跳动 */
+  /* Height comes from the log panel's flex layout and stays the same before and after loading to avoid layout shift */
   min-height: 370px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -1724,7 +1720,7 @@ main {
   color: var(--err);
 }
 
-/* 来源和账号列按内容定宽,但过长的来源名或昵称截断,不来抢内容列。 */
+/* Source and account columns size to content, but long source names or nicknames truncate rather than stealing from the content column. */
 .log-source {
   color: var(--text-dim);
   max-width: 140px;
@@ -1752,7 +1748,7 @@ main {
   white-space: normal;
 }
 
-/* ---------- 设置(推送渠道) ---------- */
+/* ---------- Settings (push channels) ---------- */
 .push-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1879,7 +1875,7 @@ main {
   }
 }
 
-/* ---------- 响应式 ---------- */
+/* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   .dialog-wide {
     width: calc(100% - 32px);
@@ -1897,7 +1893,7 @@ main {
     align-items: center;
     gap: 8px;
     padding: 0 14px;
-    /* 模糊放在伪元素上。放在侧栏本身会把里面 position:fixed 的底坞困在顶栏里。 */
+    /* Put the blur on a pseudo-element. On the sidebar itself it would trap the position:fixed bottom dock inside the top bar. */
     background: transparent;
   }
 
@@ -1918,7 +1914,7 @@ main {
     z-index: 1;
   }
 
-  /* 顶栏保留主题切换:图标按钮排在菜单按钮左侧 */
+  /* Keep the theme toggle in the top bar: the icon button sits left of the menu button */
   .sidebar-foot {
     display: flex;
     order: 1;
@@ -1963,7 +1959,7 @@ main {
     display: none;
   }
 
-  /* 窄屏换成底部导航坞,不再用汉堡菜单收起同一套侧栏。 */
+  /* Narrow screens use a bottom nav dock instead of a hamburger hiding the same sidebar. */
   .nav {
     display: flex;
     flex-direction: row;
@@ -2004,7 +2000,7 @@ main {
     border-radius: 20px;
     font-size: 11px;
     line-height: 1.2;
-    /* 坞是透的,灰字压在亮封面上会糊掉。 */
+    /* The dock is translucent; gray text over bright covers washes out. */
     color: var(--text);
   }
 
@@ -2041,7 +2037,7 @@ main {
     right: 16px;
   }
 
-  /* 小屏放不下时允许页头折行,高度不锁死 */
+  /* Let the page header wrap when small screens cannot fit it; do not lock the height */
   .page-head {
     height: auto;
     min-height: 44px;
@@ -2081,7 +2077,7 @@ main {
     white-space: normal;
   }
 
-  /* 「来源: serve」这类字段整体换行,不在字段内部折断。 */
+  /* Fields like "source: serve" wrap as a whole instead of breaking inside the field. */
   .log-row > span:not(.log-msg) {
     max-width: 100%;
     overflow: hidden;
@@ -2108,7 +2104,7 @@ main {
   }
 }
 
-/* 阅读挑战页:无账号时的引导空态 */
+/* Reading challenge page: empty state when no account exists */
 #challenge-empty {
   background: var(--surface);
   border: 0;
@@ -2135,9 +2131,9 @@ main {
   color: var(--text-dim);
 }
 
-/* ---------- 我的阅读 ---------- */
+/* ---------- My Reading ---------- */
 
-/* 间距节奏与运行日志页一致。统计卡的列数按内容宽度判断,所以这里是容器。 */
+/* Spacing matches the logs page. Stat cards choose their column count from content width, so this is the container. */
 #view-reading {
   display: flex;
   flex-direction: column;
@@ -2149,8 +2145,8 @@ main {
   margin-bottom: 0;
 }
 
-/* 五张卡排成填满的行:首卡(本周阅读时长)占两列当主卡。
-   两列时是「主卡 | 2 + 2」,三列时是「主卡 + 1 | 3」,任何宽度都不剩孤卡。 */
+/* Five cards fill a row: the first (this week's reading time) spans two columns as the main card.
+   With two columns it is "main | 2 + 2"; with three it is "main + 1 | 3", so no width leaves an orphan card. */
 .reading-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2170,7 +2166,7 @@ main {
     grid-column: span 2;
   }
 
-  /* 主卡的数字比其余卡大一号,一眼看得出哪张是本周重点。 */
+  /* The main card's number is one size larger so this week's focus is obvious. */
   .reading-stats .stat:first-child .stat-value {
     font-size: 36px;
   }
@@ -2185,7 +2181,7 @@ main {
     grid-column: auto;
   }
 
-  /* 单列时卡片上下相邻,不用再等高对齐:说明紧跟数字,每张卡矮一截。 */
+  /* In a single column, cards stack and need no equal-height alignment: notes follow numbers directly and each card is shorter. */
   .reading-stats .stat {
     justify-content: flex-start;
   }
@@ -2202,7 +2198,7 @@ main {
   padding: 16px 18px;
   box-shadow: var(--shadow);
   transition: transform 0.15s ease;
-  /* 说明文字贴底、留白落在中部,避免有图表的首卡与其余卡高度不齐时下方大片空白。 */
+  /* Notes sit at the bottom with whitespace in the middle, avoiding a large gap below when the charted first card and others differ in height. */
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2233,8 +2229,8 @@ main {
   white-space: nowrap;
 }
 
-/* 五栏卡片较窄,说明文字允许换两行,不再单行截断。 */
-/* 说明区与周柱状图同高(48px),文字贴区底:五张卡的大数字因此垂直居中且等高对齐。 */
+/* Five-column cards are narrow, so notes may wrap to two lines instead of truncating at one. */
+/* Notes area matches the weekly bar chart height (48px) with text at the bottom, so the five cards' large numbers align vertically and share the same height. */
 .reading-stats .stat-sub {
   white-space: normal;
   min-height: 48px;
@@ -2249,11 +2245,11 @@ main {
   line-height: 1.25;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  /* 很长的时长放不下一行时,两行长度接近,不留下孤字。 */
+  /* When a long duration does not fit on one line, balance the two lines to avoid orphans. */
   text-wrap: balance;
 }
 
-/* 上面的 48px 是为了和周图对齐。单列时它写在容器查询后面,会把每张卡又垫高一截。 */
+/* The 48px above aligns with the weekly chart. In a single column it comes after the container query and would pad every card again. */
 @container (max-width: 479px) {
   .reading-stats .stat-sub {
     min-height: 0;
@@ -2264,8 +2260,8 @@ main {
   }
 }
 
-/* 本周每日阅读的柱状图:七个等宽的槽,柱子从槽底升起。
-   没有阅读的日子留下空槽,一眼看得出这是完整的一周。 */
+/* This week's daily reading bar chart: seven equal-width slots with bars rising from the bottom.
+   Days without reading keep an empty slot so the week reads as complete. */
 .week-bars {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -2274,7 +2270,7 @@ main {
   padding-top: 10px;
 }
 
-/* 柱状图容器不裁剪,允许数值提示浮出 */
+/* The chart container does not clip so value tooltips can overflow */
 #reading-stat-week-detail {
   overflow: visible;
 }
@@ -2282,7 +2278,7 @@ main {
 .week-bar {
   position: relative;
   min-width: 0;
-  /* 槽高 40 + 间距 4 + 星期 11。每格等高,柱底和提示才有同一个基准。 */
+  /* Slot 40 + gap 4 + weekday 11. Equal-height cells give bars and tooltips the same baseline. */
   height: 55px;
   display: flex;
   flex-direction: column;
@@ -2291,7 +2287,7 @@ main {
   gap: 4px;
 }
 
-/* 槽:全高的淡色轨道,与柱子同宽;今天这一格换成强调色淡底。 */
+/* Slot: a full-height pale track the same width as the bar; today's cell gets an accent-tinted background. */
 .week-bar::before {
   content: "";
   position: absolute;
@@ -2300,7 +2296,7 @@ main {
   width: min(56%, 36px);
   height: 40px;
   transform: translateX(-50%);
-  /* 小圆角的柱槽;上下全圆会看成药丸,不像图表。 */
+  /* Slightly rounded slot; fully rounded ends look like pills, not a chart. */
   border-radius: 10px;
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
@@ -2309,7 +2305,7 @@ main {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-/* 悬停或键盘聚焦时显示当天时长;触屏点按聚焦同样可见。 */
+/* Show the day's duration on hover or keyboard focus; tapping to focus works on touch screens too. */
 .week-bar::after {
   content: attr(data-tip);
   position: absolute;
@@ -2340,7 +2336,7 @@ main {
   width: min(56%, 36px);
   border-radius: 10px;
   background: color-mix(in srgb, var(--text-dim) 62%, transparent);
-  /* 不做成从零长出来。阅读页用 display:none 切换,动画每次进来都会重放,看着像闪一下。 */
+  /* Do not animate from zero. The reading page toggles with display:none, so the animation replays on every visit and looks like a flash. */
 }
 
 .week-bar.today i {
@@ -2365,7 +2361,7 @@ main {
   padding: 14px;
 }
 
-/* 加载中/加载失败等占位文案横跨整行,居中展示,不要挤在第一列里。 */
+/* Loading and error placeholders span the full row and center instead of being squeezed into the first column. */
 .reward-grid .empty,
 .book-grid .empty {
   grid-column: 1 / -1;
@@ -2393,7 +2389,7 @@ main {
   font-size: 14px;
 }
 
-/* 档位状态徽章:所有状态统一样式,靠文字区分(领取/已领取/差 X 分钟)。 */
+/* Tier status badge: one style for all states, distinguished by text (claim/claimed/X minutes to go). */
 .award-badge {
   flex-shrink: 0;
   font-size: 12px;
@@ -2409,7 +2405,7 @@ main {
   color: var(--text-dim);
 }
 
-/* 进度行:进度条占满剩余宽度,右侧标注当前进度。 */
+/* Progress row: the bar fills the remaining width with the current progress on the right. */
 .reward-progress-row {
   display: flex;
   align-items: center;
@@ -2428,7 +2424,7 @@ main {
   display: block;
   height: 100%;
   width: 100%;
-  /* 起点淡、终点亮的渐变,进度条自带方向感。 */
+  /* Gradient from pale start to bright end gives the progress bar a sense of direction. */
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--accent) 62%, var(--surface-2)),
@@ -2447,8 +2443,8 @@ main {
   white-space: nowrap;
 }
 
-/* 双按钮:书币 / 体验卡。claimable 可立即领取(实心);selected 为已保存的
-   每周设置(仅描边带色);claimed 本周已领取。两个按钮任何时候都可点击。 */
+/* Two buttons, coins/trial card. claimable means it can be claimed now (solid); selected is the saved
+   weekly preference (outline only); claimed means already claimed this week. Both buttons stay clickable at all times. */
 .reward-actions {
   margin-top: auto;
   display: flex;
@@ -2483,7 +2479,7 @@ main {
   color: var(--text);
 }
 
-/* 已保存的每周设置:只有描边带强调色。 */
+/* Saved weekly preference: only the outline uses the accent color. */
 .reward-btn.selected {
   border-color: var(--accent);
 }
@@ -2498,7 +2494,7 @@ main {
   border-color: var(--border);
 }
 
-/* 本周已领取 + 当前设置选中:灰底打勾的同时保留描边色。 */
+/* Claimed this week and selected as current preference: gray check background with the outline color kept. */
 .reward-btn.claimed.selected {
   border-color: var(--accent);
 }
@@ -2521,7 +2517,7 @@ main {
 
 .reading-rules {
   margin: 0;
-  /* 条文自带序号,不再另加圆点;文字与标题左缘对齐。 */
+  /* Rules carry their own numbering, so no bullets; text aligns with the title's left edge. */
   padding: 14px 20px 18px;
   list-style: none;
   color: var(--text-dim);
@@ -2529,24 +2525,24 @@ main {
   line-height: 1.9;
 }
 
-/* ---------- 阅读挑战 ---------- */
+/* ---------- Reading challenge ---------- */
 
-/* 面板纵向排列,间距节奏与运行日志页一致(page-head 下 20px)。 */
+/* Panels stack vertically with the same spacing as the logs page (20px below page-head). */
 #view-challenge {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-/* 页头自带的 margin 与 gap 叠加会导致顶部间距翻倍,在 flex 布局页统一归零。 */
+/* The page header's own margin plus the flex gap would double the top spacing, so zero it on flex pages. */
 #view-challenge .page-head {
   margin-bottom: 0;
 }
 
-/* ---------- 官方挑战赛进度 ---------- */
+/* ---------- Official challenge progress ---------- */
 
-/* 官方挑战容器不占布局(display:contents),面板直接参与 .view 的间距;
-   container 查询挂在每个面板上,窄容器时进度区折叠为单列。 */
+/* The official challenge container takes no layout (display: contents), so panels participate directly in .view spacing;
+   container queries live on each panel and collapse the progress area to one column when narrow. */
 .official-challenge-wrap {
   display: contents;
 }
@@ -2556,13 +2552,13 @@ main {
 }
 
 .official-challenge-body {
-  /* 左右与同页的配置行、面板标题同一条线(20px),上下仍用段间距。 */
+  /* Left and right align with the page's config row and panel title (20px); vertical spacing still comes from the section gap. */
   padding: 28px 20px;
   display: flex;
   flex-direction: column;
 }
 
-/* 一个官方挑战一个 section:多个挑战同面板堆叠,分隔线隔开。 */
+/* One section per official challenge: multiple challenges stack in the same panel, separated by dividers. */
 .challenge-section + .challenge-section {
   border-top: 1px solid var(--border);
   margin-top: 28px;
@@ -2572,8 +2568,8 @@ main {
 .challenge-section-grid {
   display: grid;
   grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.1fr);
-  /* 环图列是行高锚:信息列内容经 .challenge-info 的间距压缩后不超过环图列,
-     行高即环图高度,各段分隔竖线一致;顶对齐避免居中产生额外浮动空隙。 */
+  /* The rings column anchors row height: compressed by .challenge-info spacing, the info column never exceeds it,
+     so row height equals the rings and divider lines stay consistent; align to start to avoid extra floating gaps from centering. */
   align-items: start;
   gap: 28px;
 }
@@ -2660,7 +2656,7 @@ main {
 
 .challenge-info {
   min-width: 0;
-  /* 拉伸到与环图列等高,分隔竖线各段一致;行内容在列内保持居中。 */
+  /* Stretch to the rings column's height so dividers align across sections; keep row content centered within the column. */
   align-self: stretch;
   align-content: center;
   padding-left: 28px;
@@ -2713,7 +2709,7 @@ main {
   font-size: 12px;
 }
 
-/* 勋章行:小图 + 说明,与其它 challenge-info 行共用栅格。 */
+/* Medal row: small image plus caption, on the same grid as other challenge-info rows. */
 .challenge-medal {
   display: flex;
   align-items: center;
@@ -2727,13 +2723,13 @@ main {
   flex: none;
 }
 
-/* 自动参与下一期:面板底部的整行开关,两种面板状态下都展示。 */
+/* Auto-join next challenge: a full-width switch at the panel bottom, shown in both panel states. */
 .challenge-auto-row {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 9px;
-  /* 与段间距同节奏:分隔线上下各 28px。 */
+  /* Match the section rhythm: 28px above and below the divider. */
   margin-top: 28px;
   padding-top: 28px;
   border-top: 1px solid var(--border);
@@ -2742,7 +2738,7 @@ main {
   cursor: pointer;
 }
 
-/* 无限卡卡片底部的自动领取。说明放在 title 里,避免再占页头一行。 */
+/* Auto-claim at the bottom of the unlimited-card stat. The explanation lives in title to avoid another page-header line. */
 .reading-stats .stat:has(.act-mini) {
   justify-content: flex-start;
 }
@@ -2762,7 +2758,6 @@ main {
   cursor: pointer;
 }
 
-/* 挑战面板的往期战绩行。 */
 .challenge-history {
   grid-column: 1 / -1;
   display: grid;
@@ -2790,7 +2785,7 @@ main {
   color: var(--text-dim);
 }
 
-/* 折叠的历史记录:默认只露最近一条,展开后限制高度内部滚动。 */
+/* Collapsed history: only the latest entry shows by default; expanded content scrolls internally with a height limit. */
 .challenge-history-more {
   max-height: 132px;
   overflow-y: auto;
@@ -2802,7 +2797,7 @@ main {
   display: none;
 }
 
-/* 最近一条记录与「展开全部」同行:记录靠左,按钮靠右。 */
+/* Latest entry and "show all" share a row: entry left, button right. */
 .challenge-history-latest {
   display: flex;
   align-items: baseline;
@@ -2869,7 +2864,7 @@ main {
   }
 }
 
-/* ---------- 全站细节规范 ---------- */
+/* ---------- Site-wide details ---------- */
 :root {
   --content-max: 1120px;
   --space-page-x: clamp(18px, 4vw, 42px);
@@ -2883,7 +2878,7 @@ main {
 
 html {
   background: var(--bg);
-  /* 始终为滚动条预留空间:切换视图时内容高度变化不再引起横向晃动 */
+  /* Always reserve scrollbar space so content height changes between views do not cause horizontal shifts */
   scrollbar-gutter: stable;
 }
 
@@ -2978,7 +2973,7 @@ main {
 
 @media (max-width: 780px) {
   :root {
-    /* 卡片圆角收一档。底坞和对话框仍是 28px,不跟着变。 */
+    /* Reduce card radius one step. The bottom dock and dialogs stay at 28px. */
     --radius-card: 20px;
   }
 
@@ -3032,7 +3027,7 @@ main {
   }
 }
 
-/* ---------- 细节收口：列表、日志与表单 ---------- */
+/* ---------- Detail pass: lists, logs, and forms ---------- */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -3113,7 +3108,7 @@ button {
   border-radius: 50%;
 }
 
-/* 对话框、菜单、版本弹窗、提示:同一层玻璃,只模糊底下的内容。卡片不参与。 */
+/* Dialogs, menus, the version popover, and toasts share one glass layer that only blurs what is beneath; cards are excluded. */
 .dd-menu,
 .version-popover,
 .dialog,
@@ -3178,14 +3173,14 @@ button {
     padding: 22px 18px;
   }
 }
-/* ---------- 屏幕尺寸适配 ---------- */
-/* 宽屏保持阅读宽度，避免内容被无限拉长 */
+/* ---------- Screen size adaptations ---------- */
+/* Keep a readable width on wide screens so content does not stretch indefinitely */
 @media (min-width: 1280px) {
   main { max-width: 1180px; }
   .workspace { margin-left: 216px; }
 }
 
-/* 笔记本宽度：压缩列表列间距，保留操作空间 */
+/* Laptop width: tighten list column gaps while keeping room for actions */
 @media (min-width: 781px) and (max-width: 1100px) {
   main { padding-inline: 24px; }
   .logs-header, .log-row { padding-inline: 20px; gap: 12px; }
@@ -3193,13 +3188,13 @@ button {
   .challenge-info { padding-left: 18px; }
 }
 
-/* 平板与手机：操作区纵向堆叠，避免按钮被挤压 */
+/* Tablet and phone: stack actions vertically so buttons are not squeezed */
 @media (max-width: 640px) {
   .page-head { align-items: flex-start; }
   .page-head-copy { flex: 1 1 100%; }
   .page-actions { width: 100%; }
   .page-actions > .btn { flex: 1 1 auto; }
-  /* 账号选择跟标题同一行,靠右。不再单独占一行,把「账号」和胶囊拉开。 */
+  /* Account select shares the title row and sits right; it no longer takes its own row, giving the label and pill room. */
   #view-reading .page-head,
   #view-challenge .page-head {
     display: grid;
@@ -3247,7 +3242,7 @@ button {
   .field-inline .select, .field-inline input { flex: 1; max-width: 60%; }
 }
 
-/* 极窄屏：所有内容使用单列并减少装饰性空间 */
+/* Very narrow screens: single column with less decorative spacing */
 @media (max-width: 380px) {
   main { padding-inline: 12px; }
   .panel-bar, .panel-foot,
@@ -3260,7 +3255,7 @@ button {
   .dialog-body { padding-inline: 14px; }
 }
 
-/* ---------- 可访问性与控件收口 ---------- */
+/* ---------- Accessibility and control pass ---------- */
 .brand {
   position: relative;
 }
@@ -3273,8 +3268,8 @@ button {
   line-height: 1;
 }
 
-/* 手机顶栏里 logo 缩到 28px,版本号跟着挪到应用名正下方。
-   定位基准是 .brand(顶栏内垂直居中),所以 top 比桌面上的 21px 小。 */
+/* On mobile the logo shrinks to 28px and the version label moves directly under the app name.
+   It is positioned against .brand (vertically centered in the top bar), so top is smaller than the desktop 21px. */
 @media (max-width: 780px) {
   .brand-version-wrap {
     left: 37px;
@@ -3289,8 +3284,8 @@ button {
   width: max-content;
 }
 
-/* 版本号由 .brand-version-wrap 定位在「PeraPera」正下方;文字盒预留版本号的
-   高度,让文字与版本号整体和图标垂直居中,还原 v0.1.7 的观感。 */
+/* .brand-version-wrap positions the version label directly under the app name; the text box reserves the label's height
+   so text and label stay vertically centered with the icon, matching the v0.1.7 look. */
 .brand-text {
   margin-bottom: 13px;
 }
@@ -3382,7 +3377,7 @@ button {
     gap: 2px 8px;
   }
 
-  /* 表头在窄屏里隐藏。字段顺序固定,不再给每一项加「时间：」这类前缀,否则一条日志要占三行。 */
+  /* Hide the header on narrow screens. Field order is fixed, so no "time:" prefixes; otherwise one log entry would take three lines. */
   .log-row > span:not(.log-msg) {
     max-width: 100%;
     overflow: hidden;
@@ -3390,7 +3385,7 @@ button {
     white-space: nowrap;
   }
 
-  /* 44px 会把两个字的按钮撑成圆钮。和桌面控件同高,点按宽度仍然够。 */
+  /* 44px would stretch two-character buttons into circles. Match desktop control height; tap width is still sufficient. */
   .btn,
   .dd-toggle,
   .select,
@@ -3401,7 +3396,7 @@ button {
   }
 }
 
-/* 手机上账号操作和推送操作铺满卡片底边。胶囊会变成圆钮,右边一大块空着。 */
+/* On phones, account and push actions fill the card's bottom edge. Pills would become circles and leave a large empty area on the right. */
 @media (max-width: 780px) {
   .account-row {
     grid-template-columns: 44px minmax(0, 1fr);
@@ -3453,9 +3448,9 @@ button {
   }
 }
 
-/* ---------- 窄侧栏(笔记本宽度) ---------- */
-/* 216px 的侧栏在这个宽度占到四分之一以上,内容被挤得放不下;收成 88px,
-   每项只留图标加短标签,把宽度让给内容。写在品牌区规则之后,才盖得过那里的定位。 */
+/* ---------- Narrow sidebar (laptop width) ---------- */
+/* A 216px sidebar takes over a quarter of this width and squeezes the content; shrink it to 88px
+   with icon plus short label, giving width back to content. Placed after the brand rules so it overrides their positioning. */
 @media (min-width: 781px) and (max-width: 1100px) {
   .sidebar {
     width: 88px;
@@ -3507,7 +3502,7 @@ button {
     display: block;
   }
 
-  /* 窄条里不画左缘色条,选中项靠底色和文字色区分。 */
+  /* No left accent bar in the narrow rail; the active item is distinguished by background and text color. */
   .nav-item.active::before {
     display: none;
   }
@@ -3533,11 +3528,11 @@ button {
   }
 }
 
-/* ---------- 过渡与反馈 ---------- */
+/* ---------- Transitions and feedback ---------- */
 
-/* 对话框:打开时从略小、略低处浮起,背后同步压暗;关闭时倒着收回去。
-   allow-discrete 让 display 和顶层停留到动画结束。先写一版不带它的过渡,
-   读不懂 allow-discrete 的浏览器退回这一版:打开仍有动画,关闭直接消失。 */
+/* Dialog: opens by rising from slightly smaller and lower while the backdrop darkens; closes in reverse.
+   allow-discrete keeps display and the top layer until the animation ends. A transition without it comes first,
+   so browsers that do not understand allow-discrete fall back to it: opening still animates, closing disappears immediately. */
 .dialog {
   opacity: 0;
   translate: 0 10px;
@@ -3589,7 +3584,7 @@ button {
   }
 }
 
-/* 下拉菜单和版本弹窗:从触发器处轻轻展开。 */
+/* Dropdown menus and the version popover gently expand from their trigger. */
 .dd.open .dd-menu,
 .version-popover:not(.hidden) {
   animation: pop-in 0.16s cubic-bezier(0.2, 0, 0, 1);
@@ -3603,8 +3598,8 @@ button {
   }
 }
 
-/* 按下时轻微收一下,触摸屏上也有「点到了」的反馈。
-   这些组件各自的 transition 不含 scale,这里统一补上;按下时收得快,松开时慢慢回。 */
+/* Shrink slightly on press for tactile feedback on touch screens.
+   These components' transitions omit scale, so add it here uniformly; compress fast on press, ease back slowly on release. */
 .btn,
 .dd-toggle,
 .reward-btn,
@@ -3624,7 +3619,7 @@ button {
   transition-duration: 0.06s;
 }
 
-/* 手机顶栏:版本弹窗贴着左缘展开,不会被屏幕左边裁掉;关闭按钮放大到好点。 */
+/* Mobile top bar: the version popover anchors to the left edge so the screen does not clip it; enlarge the close button for easier tapping. */
 @media (max-width: 780px) {
   .version-popover {
     left: 0;

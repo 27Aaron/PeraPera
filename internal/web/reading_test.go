@@ -32,7 +32,8 @@ func TestStartFarmStopsWhenInitialStateCannotBeSaved(t *testing.T) {
 	}
 }
 
-// TestReadingConfigValidation 验证 RunAt 补零校验、书 ID 分隔符拒绝与自动去重。
+// TestReadingConfigValidation verifies RunAt zero-padding validation, rejection of book IDs
+// containing separators, and automatic deduplication.
 func TestReadingConfigValidation(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -69,7 +70,8 @@ func TestReadingConfigValidation(t *testing.T) {
 	if want := []string{"b1", "b2"}; !reflect.DeepEqual(cfg.BookIDs, want) {
 		t.Fatalf("book_ids = %v, want %v", cfg.BookIDs, want)
 	}
-	// 空书单合法:留空表示「每天从书架随机挑一本」,保存后再读回验证。
+	// An empty book list is valid: leaving it empty means "pick a random book from the shelf
+	// each day"; save and read back to verify.
 	if post(`{"enabled":true,"book_ids":[],"minutes":30,"run_at":"03:00"}`) != http.StatusOK {
 		t.Fatal("empty book_ids: want 200")
 	}
@@ -82,8 +84,9 @@ func TestReadingConfigValidation(t *testing.T) {
 	}
 }
 
-// newReadingServer 构造直调调度器的最小 Server:临时库 + 桩化官方接口,
-// 模式与 newChallengeServer 一致,另带 tickFarm/startFarm 必需的 ctx 与 farms。
+// newReadingServer builds a minimal Server that calls the scheduler directly: temp DB +
+// stubbed upstream API, same pattern as newChallengeServer, plus the ctx and farms required
+// by tickFarm/startFarm.
 func newReadingServer(t *testing.T, transport stubTransport) *Server {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -99,7 +102,8 @@ func newReadingServer(t *testing.T, transport stubTransport) *Server {
 	return &Server{db: db, client: client, ctx: context.Background(), farms: map[string]*farmSessionHandle{}}
 }
 
-// weeklyStubBody 生成 weekReadDaysDetail 桩响应:今天(按运行日历)记 seconds 秒。
+// weeklyStubBody builds a weekReadDaysDetail stub response with seconds recorded for today
+// (per the run calendar).
 func weeklyStubBody(t *testing.T, seconds int) string {
 	t.Helper()
 	days := make([]int, 7)
@@ -111,8 +115,9 @@ func weeklyStubBody(t *testing.T, seconds int) string {
 	return string(b)
 }
 
-// TestReadingSkipIfReadSetting 校验「当天已读过就跳过」开关:未存过按默认开启,
-// POST 显式传入才覆盖,不带该字段的旧客户端不改动已存值。
+// TestReadingSkipIfReadSetting verifies the "skip if already read today" switch: defaults to
+// on when unset, only an explicit POST value overrides it, and older clients that omit the
+// field leave the stored value untouched.
 func TestReadingSkipIfReadSetting(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -172,8 +177,9 @@ func TestReadingSkipIfReadSetting(t *testing.T) {
 	}
 }
 
-// TestTickFarmSkipsWhenAlreadyRead 校验当日已读判定:今天已记 10 分钟(超过
-// 1 分钟门槛)时到点跳过、标记当日已处理,不再启动会话(issue #134)。
+// TestTickFarmSkipsWhenAlreadyRead verifies the already-read-today check: when 10 minutes
+// have been recorded today (above the 1-minute threshold), skip at the scheduled time, mark
+// the day handled, and do not start a session (issue #134).
 func TestTickFarmSkipsWhenAlreadyRead(t *testing.T) {
 	weeklyCalls := 0
 	s := newReadingServer(t, stubTransport(func(r *http.Request) (*http.Response, error) {
@@ -203,14 +209,16 @@ func TestTickFarmSkipsWhenAlreadyRead(t *testing.T) {
 	}
 }
 
-// TestTickFarmBelowThresholdKeepsReading 校验判定门槛:今天只记 30 秒(<1 分钟,
-// 与官方「当日阅读 ≥1 分钟记 1 天」口径一致)时视为没读,照常启动会话补读。
+// TestTickFarmBelowThresholdKeepsReading verifies the threshold: with only 30 seconds
+// recorded today (<1 minute, matching the service's ">=1 minute of reading counts as a day"
+// semantics), treat it as unread and start a session to top up as usual.
 func TestTickFarmBelowThresholdKeepsReading(t *testing.T) {
 	s := newReadingServer(t, stubTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/weekly/exchange" {
 			return stubResp(http.StatusOK, weeklyStubBody(t, 30)), nil
 		}
-		// 会话链路(桥接/心跳)全部拒绝:断言只关心会话已启动,后续失败无关紧要。
+		// Reject the whole session chain (bridge/heartbeat): the assertion only cares that the
+		// session started; later failures are irrelevant.
 		return stubResp(http.StatusInternalServerError, "{}"), nil
 	}))
 	if err := store.SaveReadingConfig(s.db, &store.ReadingConfig{Vid: "v1", Enabled: true, BookIDs: []string{"b1"}, Minutes: 30, RunAt: "00:00"}); err != nil {
@@ -226,7 +234,8 @@ func TestTickFarmBelowThresholdKeepsReading(t *testing.T) {
 	}
 }
 
-// TestTickFarmSkipDisabledRunsAnyway 校验开关关闭时保持旧行为:即使当日已读也照常执行。
+// TestTickFarmSkipDisabledRunsAnyway verifies the old behavior when the switch is off: run
+// even if the account already read today.
 func TestTickFarmSkipDisabledRunsAnyway(t *testing.T) {
 	s := newReadingServer(t, stubTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/weekly/exchange" {
@@ -250,10 +259,10 @@ func TestTickFarmSkipDisabledRunsAnyway(t *testing.T) {
 	}
 }
 
-// shelfStubBody 生成书架桩响应:两本可读书目。
+// shelfStubBody is a shelf stub response with two readable books.
 const shelfStubBody = `{"books":[{"bookId":"sb1","title":"书一"},{"bookId":"sb2","title":"书二"}]}`
 
-// emptyBookListConfig 存一份启用了调度但未选书单的配置。
+// emptyBookListConfig stores a config with the scheduler enabled but no book list selected.
 func emptyBookListConfig(t *testing.T, s *Server) {
 	t.Helper()
 	if err := store.SaveReadingConfig(s.db, &store.ReadingConfig{Vid: "v1", Enabled: true, BookIDs: []string{}, Minutes: 30, RunAt: "00:00"}); err != nil {
@@ -261,14 +270,14 @@ func emptyBookListConfig(t *testing.T, s *Server) {
 	}
 }
 
-// TestTickFarmEmptyBookListPicksFromShelf 校验未选书单时从书架随机选一本:
-// 到点实时拉一次书架并正常启动会话。
+// TestTickFarmEmptyBookListPicksFromShelf verifies random shelf selection when no book list
+// is set: fetch the shelf once at the scheduled time and start the session normally.
 func TestTickFarmEmptyBookListPicksFromShelf(t *testing.T) {
 	shelfCalls := 0
 	s := newReadingServer(t, stubTransport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/weekly/exchange":
-			// 今天没读过(0 秒,低于门槛):照常进入调度。
+			// Nothing read today (0 seconds, below the threshold): proceed with scheduling.
 			return stubResp(http.StatusOK, weeklyStubBody(t, 0)), nil
 		case "/shelf/sync":
 			shelfCalls++
@@ -291,8 +300,9 @@ func TestTickFarmEmptyBookListPicksFromShelf(t *testing.T) {
 	}
 }
 
-// TestTickFarmEmptyBookListShelfFailureSkipsDay 校验书架获取失败时的兜底:
-// 记下当日已处理并跳过(持续状态,避免每 30 秒重复打失败请求),次轮不再拉书架。
+// TestTickFarmEmptyBookListShelfFailureSkipsDay verifies the fallback when the shelf fetch
+// fails: mark the day handled and skip (persistent state, avoiding a failed request every 30
+// seconds), so the next round does not fetch the shelf again.
 func TestTickFarmEmptyBookListShelfFailureSkipsDay(t *testing.T) {
 	shelfCalls := 0
 	s := newReadingServer(t, stubTransport(func(r *http.Request) (*http.Response, error) {

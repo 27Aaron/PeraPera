@@ -1,4 +1,5 @@
-// 全局键值设置:存放跨重启需要保持的服务端状态(如 Web 会话签名密钥)。
+// Global key-value settings for server state that must survive restarts, such as the web
+// session signing key.
 package store
 
 import (
@@ -12,7 +13,7 @@ CREATE TABLE IF NOT EXISTS perapera_setting (
   value TEXT NOT NULL
 );`
 
-// GetSetting 读取设置项;不存在时返回 ErrNotFound。
+// GetSetting reads a setting; it returns ErrNotFound when the key is missing.
 func GetSetting(db *sql.DB, key string) (string, error) {
 	var v string
 	err := db.QueryRow(`SELECT value FROM perapera_setting WHERE key = ?`, key).Scan(&v)
@@ -22,7 +23,7 @@ func GetSetting(db *sql.DB, key string) (string, error) {
 	return v, err
 }
 
-// SetSetting UPSERT 设置项。
+// SetSetting UPSERTs a setting.
 func SetSetting(db *sql.DB, key, value string) error {
 	_, err := db.Exec(`
 		INSERT INTO perapera_setting (key, value) VALUES (?, ?)

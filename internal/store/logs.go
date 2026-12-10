@@ -1,4 +1,4 @@
-// 运行日志的持久化:滚动保留最近 N 条,供日志页面查看。
+// Persistence for run logs: keeps a rolling window of recent entries for the log page.
 package store
 
 import (
@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// 双重上限:天数淘汰加行数硬上限兜底。
+// Two limits: age-based eviction plus a hard row cap as a fallback.
 const (
 	LogRetentionDays = 30
 	LogMaxRows       = 20000
@@ -18,7 +18,7 @@ type LogEntry struct {
 	Level   string `json:"level"`
 	Source  string `json:"source"`
 	Vid     string `json:"vid"`
-	Name    string `json:"name"` // 账号昵称,查询时关联账号表取得,供界面显示
+	Name    string `json:"name"` // Account nickname, joined from the account table at query time for display
 	Message string `json:"message"`
 }
 
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_perapera_log_ts ON perapera_log (ts DESC);
 CREATE INDEX IF NOT EXISTS idx_perapera_log_vid_id ON perapera_log (vid, id DESC);
 `
 
-// AddLog 写入一条日志;尽力而为,失败不影响主流程。
+// AddLog writes one log entry on a best-effort basis; a failure does not affect the main flow.
 func AddLog(db *sql.DB, level, source, vid, message string) {
 	if message == "" {
 		return
@@ -52,20 +52,21 @@ func AddLog(db *sql.DB, level, source, vid, message string) {
 	if err != nil {
 		return
 	}
-	// 每写若干条才检查一次淘汰,避免频繁清理。
+	// Check eviction only every few inserts to avoid cleaning too often.
 	if id, err := res.LastInsertId(); err == nil && id%32 == 0 {
 		_, _ = db.Exec(`DELETE FROM perapera_log WHERE ts < ?`, time.Now().AddDate(0, 0, -LogRetentionDays).Unix())
-		// 按主键定位第 N 条之后的边界,避免 NOT IN 子查询物化 2 万个 id。
+		// Locate the boundary past the Nth row by primary key, so a NOT IN subquery does not
+		// materialize twenty thousand IDs.
 		_, _ = db.Exec(`DELETE FROM perapera_log WHERE id <= (SELECT id FROM perapera_log ORDER BY id DESC LIMIT 1 OFFSET ?)`, LogMaxRows)
 	}
 }
 
-// ListLogs 按条件查询日志,最新在前。
+// ListLogs queries logs by filter, newest first.
 func ListLogs(db *sql.DB, vid, level string, limit int) ([]*LogEntry, error) {
 	if limit <= 0 || limit > LogMaxRows {
 		limit = 200
 	}
-	// 展示名优先取备注,昵称兜底。
+	// Prefer the remark as the display name, falling back to the nickname.
 	query := `SELECT l.id, l.ts, l.level, l.source, l.vid, COALESCE(NULLIF(a.remark, ''), a.name, '') AS name, l.message
 		FROM perapera_log l
 		LEFT JOIN perapera_account a ON a.vid = l.vid
@@ -98,7 +99,7 @@ func ListLogs(db *sql.DB, vid, level string, limit int) ([]*LogEntry, error) {
 	return out, rows.Err()
 }
 
-// ClearLogs 清空全部日志。
+// ClearLogs removes all logs.
 func ClearLogs(db *sql.DB) error {
 	_, err := db.Exec(`DELETE FROM perapera_log`)
 	return err

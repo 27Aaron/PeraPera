@@ -76,8 +76,8 @@ func TestChallengeJoinRequestShape(t *testing.T) {
 	}
 }
 
-// TestChallengeJoinAlreadyJoined 覆盖 -2904 的两种到达路径:HTTP 200 带错误信封、
-// 以及非 200 响应(两种形态服务端都存在)。
+// TestChallengeJoinAlreadyJoined covers the two paths for -2904: HTTP 200 with an
+// error envelope and a non-200 response (the server produces both forms).
 func TestChallengeJoinAlreadyJoined(t *testing.T) {
 	for name, status := range map[string]int{"ok-status": http.StatusOK, "error-status": http.StatusBadRequest} {
 		t.Run(name, func(t *testing.T) {

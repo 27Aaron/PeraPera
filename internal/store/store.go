@@ -1,4 +1,4 @@
-// Package store 把微信读书凭据持久化到 SQLite,账号以 vid(微信读书用户 ID)为唯一键。
+// Package store persists upstream credentials to SQLite, keyed by vid (the upstream user ID).
 package store
 
 import (
@@ -26,13 +26,14 @@ CREATE TABLE IF NOT EXISTS perapera_account (
   created_at    INTEGER NOT NULL
 );`
 
-// Open 打开(必要时创建)数据库并执行迁移。
+// Open opens the database, creating it if necessary, and applies migrations.
 func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("创建数据目录失败: %w", err)
 	}
-	// modernc.org/sqlite 的 DSN 通过 _pragma 传连接级编译指令;相对路径必须先转绝对,
-	// 否则 url.URL 把首段当作 URI authority(file://data/...),驱动报 invalid uri authority。
+	// The modernc.org/sqlite DSN passes connection-level pragmas via _pragma. The path must
+	// be made absolute first; otherwise url.URL treats the first segment as the URI authority
+	// (file://data/...) and the driver reports "invalid uri authority".
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("解析数据库路径失败: %w", err)
@@ -51,14 +52,15 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("数据库迁移失败: %w", err)
 	}
-	// 这个文件等于账号控制权,SQLite 新建文件不会自动收紧权限,WAL 伴生文件同理。
+	// This file amounts to account control. SQLite does not tighten permissions on files it
+	// creates, and the same applies to the WAL sidecar files.
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {
 		_ = os.Chmod(p, 0o600)
 	}
 	return db, nil
 }
 
-// migrate 在同一事务内升级结构和版本，失败后保留旧版本。
+// migrate upgrades the schema and version in one transaction, keeping the old version on failure.
 func migrate(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -75,9 +77,10 @@ func migrate(db *sql.DB) error {
 	if version > 1 {
 		return fmt.Errorf("数据库版本 %d 高于程序支持的版本 1", version)
 	}
-	// baseline 全程幂等(CREATE IF NOT EXISTS + ensureColumn 逐列检查),对已存在
-	// 的 v1 库重跑即可补齐后续新增的列;新库跑完记为版本 1。此后新增列时把列加进
-	// migrateBaseline 的 ensureColumn 列表即可,已版本化的库也会被补到。
+	// The baseline is idempotent throughout (CREATE IF NOT EXISTS plus per-column
+	// ensureColumn checks), so re-running it on an existing v1 database backfills columns
+	// added later; a fresh database is stamped as version 1. To add a column later, add it
+	// to the ensureColumn list in migrateBaseline; versioned databases get it as well.
 	if err := migrateBaseline(tx); err != nil {
 		return err
 	}
@@ -100,7 +103,7 @@ func migrateBaseline(db schemaDB) error {
 			return err
 		}
 	}
-	// 补齐当前版本字段，便于从空数据库逐步创建完整结构。
+	// Backfill the current-version columns so an empty database still ends up with the full schema.
 	for _, column := range []struct{ table, name, def string }{
 		{"perapera_account", "remark", "TEXT NOT NULL DEFAULT ''"},
 		{"perapera_account", "name", "TEXT NOT NULL DEFAULT ''"},
@@ -149,7 +152,7 @@ func ensureColumn(db schemaDB, table, column, definition string) error {
 	return err
 }
 
-// Credential 是 perapera_account 表一行的内存表示。
+// Credential is the in-memory representation of a row in the perapera_account table.
 type Credential struct {
 	Vid          string
 	RefreshToken string
@@ -159,7 +162,7 @@ type Credential struct {
 	Name         string
 	Avatar       string
 	UserVid      string
-	// 详情缓存:三段原始 JSON 与采集时间;空串表示还没有缓存。
+	// Detail cache: three raw JSON blobs and their fetch time; an empty string means no cache yet.
 	Profile          string
 	Card             string
 	Shelf            string
@@ -194,7 +197,7 @@ func Load(db *sql.DB, vid string) (*Credential, error) {
 	return c, nil
 }
 
-// List 返回全部账号,按创建时间排序。
+// List returns all accounts ordered by creation time.
 func List(db *sql.DB) ([]*Credential, error) {
 	rows, err := db.Query(`SELECT ` + selectCols + ` FROM perapera_account ORDER BY created_at`)
 	if err != nil {
@@ -212,8 +215,9 @@ func List(db *sql.DB) ([]*Credential, error) {
 	return out, rows.Err()
 }
 
-// Save 按 vid UPSERT 凭据。每次续期拿到新 refreshToken 后必须立刻调用,
-// 否则丢了轮换值会话就断了;冲突分支不更新 remark/name,token 轮换不能清掉用户设置的展示信息。
+// Save UPSERTs a credential by vid. Call it immediately after every refresh returns a new
+// refreshToken, or the rotated value is lost and the session breaks. The conflict branch
+// does not update remark/name: a token rotation must not clear user-set display fields.
 func Save(db *sql.DB, c *Credential) error {
 	if c.Vid == "" || c.RefreshToken == "" || c.DeviceID == "" {
 		return errors.New("凭据字段不完整,拒绝写入")
@@ -231,7 +235,8 @@ func Save(db *sql.DB, c *Credential) error {
 	return err
 }
 
-// UpdateTokens 只更新已存在的账号:刷新与删除并行时不能把刚删掉的账号重新插回来。
+// UpdateTokens updates only an existing account: a refresh racing with a delete must not
+// resurrect an account that was just removed.
 func UpdateTokens(db *sql.DB, vid, accessToken, refreshToken, deviceID string) error {
 	if vid == "" || refreshToken == "" || deviceID == "" {
 		return errors.New("凭据字段不完整,拒绝写入")
@@ -247,7 +252,7 @@ func UpdateTokens(db *sql.DB, vid, accessToken, refreshToken, deviceID string) e
 	return nil
 }
 
-// UpdateRemark 更新账号备注(界面上的显示名)。
+// UpdateRemark updates the account remark (the display name shown in the UI).
 func UpdateRemark(db *sql.DB, vid, remark string) error {
 	res, err := db.Exec(`UPDATE perapera_account SET remark = ? WHERE vid = ?`, remark, vid)
 	if err != nil {
@@ -259,7 +264,7 @@ func UpdateRemark(db *sql.DB, vid, remark string) error {
 	return nil
 }
 
-// Delete 删除账号记录(不影响微信读书服务端的会话)。
+// Delete removes the account record (it does not affect the session on the upstream service).
 func Delete(db *sql.DB, vid string) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -280,11 +285,12 @@ func Delete(db *sql.DB, vid string) error {
 	if _, err := tx.Exec(`DELETE FROM perapera_config WHERE vid = ?`, vid); err != nil {
 		return err
 	}
-	// 历史日志一并清理,避免日志页残留已删除账号的条目。
+	// Purge historical logs too, so the log page keeps no entries for the deleted account.
 	if _, err := tx.Exec(`DELETE FROM perapera_log WHERE vid = ?`, vid); err != nil {
 		return err
 	}
-	// 账号级设置(如周奖励预约)以 ":<vid>" 结尾,同一账号重新扫码时不应复活旧预约。
+	// Account-level settings (e.g. weekly reward reservations) end in ":<vid>"; re-scanning
+	// the same account must not bring old reservations back.
 	if _, err := tx.Exec(`DELETE FROM perapera_setting WHERE key LIKE '%:' || ?`, vid); err != nil {
 		return err
 	}

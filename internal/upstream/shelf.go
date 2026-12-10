@@ -7,7 +7,8 @@ import (
 	"net/http"
 )
 
-// ShelfBook 是书架条目里我们关心的字段;响应里还有进度、分组等字段,按需再扩。
+// ShelfBook holds the shelf-entry fields we care about; responses also include
+// progress and grouping fields, which can be added as needed.
 type ShelfBook struct {
 	BookID string `json:"bookId"`
 	Title  string `json:"title"`
@@ -21,7 +22,8 @@ type ShelfSync struct {
 	Books []ShelfBook `json:"books"`
 }
 
-// ShelfSync 拉取书架。移动端接口,凭据走 vid/accessToken 请求头,无需签名。
+// ShelfSync fetches the shelf. It is a mobile endpoint: credentials go in the
+// vid/accessToken headers and no signature is needed.
 func (c *Client) ShelfSync(ctx context.Context, creds *Credentials) (*ShelfSync, error) {
 	if creds == nil || creds.AccessToken == "" {
 		return nil, fmt.Errorf("凭据不完整,无法获取书架")
@@ -47,7 +49,8 @@ func (c *Client) ShelfSync(ctx context.Context, creds *Credentials) (*ShelfSync,
 	if err := json.Unmarshal(body, &shelf); err != nil {
 		return nil, fmt.Errorf("书架响应解析失败: %w", err)
 	}
-	// 响应里可能混有听书专辑等非书籍条目(无 bookId),过滤掉。
+	// Responses may mix in non-book entries such as audiobook albums (no bookId);
+	// filter them out.
 	books := make([]ShelfBook, 0, len(shelf.Books))
 	for _, b := range shelf.Books {
 		if b.BookID != "" {

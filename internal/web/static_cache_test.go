@@ -53,7 +53,8 @@ func TestVersionedStaticCache(t *testing.T) {
 		}
 	}
 
-	// 样式和脚本仍要登录。字库样式要给登录页用，不能被挡回去。
+	// Styles and scripts still require login. The font stylesheet must be available to the
+	// login page and must not be blocked.
 	for _, name := range []string{"style.css", "app.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/"+name+"?v="+assetVersion(name), nil))
@@ -102,8 +103,9 @@ func TestVersionedStaticCache(t *testing.T) {
 	}
 }
 
-// 静态地址按内容算指纹,不跟应用版本走:
-// 本地改完 app.js 指纹就变了,刷新能拿到新代码,不会被旧缓存挡住。
+// Static URLs are fingerprinted by content, not by app version:
+// after editing app.js locally, the fingerprint changes and a refresh fetches the new
+// code instead of being blocked by the old cache.
 func TestAssetVersionFollowsContent(t *testing.T) {
 	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.png"} {
 		v := assetVersion(name)

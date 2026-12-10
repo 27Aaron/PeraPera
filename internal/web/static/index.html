@@ -9,16 +9,16 @@
   <title>PeraPera</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <script>
-    // 启动前先确定主题，避免亮暗闪烁；优先取用户手动选择，其次跟随系统。
+    // Set the theme before boot to avoid a light/dark flash; prefer the user's manual choice, then the system setting.
     document.documentElement.dataset.theme =
       localStorage.getItem("perapera-theme") ||
       (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   </script>
-  <!-- 今楷的 @font-face 与页面一起解析。地址由服务端加上版本号，加载过一次就走缓存，不再先画系统字体再换今楷。 -->
+  <!-- Load the JinKai @font-face with the page. The server version-stamps the URL so it caches after the first load and the page no longer paints in a system font before switching to JinKai. -->
   <link rel="stylesheet" href="/font.css" />
   <link rel="stylesheet" href="/style.css" />
   <script>
-    // 字库没在绘制前就绪就改走系统字体，避免先系统字体、再换今楷。
+    // If the font is not ready before paint, use the system font instead of painting in it and then swapping to JinKai.
     (function () {
       var sample = '400 15px "TsangerJinKai02"';
       var text = "PeraPera";
@@ -42,7 +42,7 @@
         <span class="brand-text">PeraPera</span>
       </a>
       <div class="brand-version-wrap">
-        <!-- 版本号由 /api/version 提供，避免发布时同时修改前端和 Go 代码。 -->
+        <!-- Version comes from /api/version so releases do not require editing both the frontend and Go code. -->
         <button class="brand-version" id="app-version" type="button" title="正在读取版本" aria-expanded="false">v…</button>
         <span id="version-status" class="version-status hidden" aria-live="polite"></span>
       </div>
@@ -77,7 +77,7 @@
 
   <div class="workspace">
     <main id="main-content" tabindex="-1">
-      <!-- 我的账号 -->
+      <!-- Accounts -->
       <section id="view-accounts" class="view">
         <div class="page-head">
           <div class="page-head-copy">
@@ -99,12 +99,12 @@
           <div id="empty" class="empty hidden">
             <span class="nav-icon" data-icon="book-open"></span>
             <h2 id="empty-title">从连接第一个账号开始</h2>
-            <p id="empty-desc">用微信扫一扫，即可把阅读账号添加到这里。</p>
+            <p id="empty-desc">扫码即可把阅读账号添加到这里。</p>
           </div>
         </div>
       </section>
 
-      <!-- 我的阅读 -->
+      <!-- My Reading -->
       <section id="view-reading" class="view hidden">
         <div class="page-head">
           <div class="page-head-copy">
@@ -180,7 +180,7 @@
         </div>
       </section>
 
-      <!-- 阅读挑战 -->
+      <!-- Reading challenge -->
       <section id="view-challenge" class="view hidden">
         <div class="page-head">
           <div class="page-head-copy">
@@ -195,8 +195,8 @@
           <span class="banner-item">开始时间 <b id="challenge-runat">—</b></span>
           <span class="banner-item">每天时长 <b id="challenge-minutes">—</b></span>
         </div>
-        <!-- 官方挑战赛进度:每个进行中的官方挑战渲染一个面板,由 JS 动态填充;
-             display:contents 让面板直接参与 .view 的间距布局。 -->
+        <!-- Official challenge progress: JS fills a panel for each active official challenge;
+             display: contents lets the panels participate directly in .view spacing. -->
         <div id="official-challenge-wrap" class="official-challenge-wrap" hidden></div>
         <div id="challenge-panel" class="panel">
           <div class="config-row">
@@ -234,7 +234,7 @@
         </div>
       </section>
 
-      <!-- 运行日志 -->
+      <!-- Logs -->
       <section id="view-logs" class="view hidden">
         <div class="page-head">
           <div class="page-head-copy">
@@ -267,7 +267,7 @@
         </div>
       </section>
 
-      <!-- 推送设置 -->
+      <!-- Push settings -->
       <section id="view-settings" class="view hidden">
         <div class="page-head">
           <div class="page-head-copy">
@@ -280,15 +280,15 @@
     </main>
   </div>
 
-  <!-- 扫码登录 -->
+  <!-- QR login -->
   <dialog id="login-dialog" class="dialog" aria-labelledby="login-title">
     <div class="dialog-body">
       <button id="login-close" class="dialog-close" aria-label="关闭">×</button>
       <h2 id="login-title">添加账户</h2>
       <div id="qr-area" class="qr-area hidden">
-        <img id="qr-img" width="220" height="220" alt="微信扫码登录微信读书" />
+        <img id="qr-img" width="220" height="220" alt="扫码登录" />
         <p id="login-status" class="status" role="status"></p>
-        <p class="dialog-note">打开微信扫一扫，并在手机上确认登录</p>
+        <p class="dialog-note">扫码并在手机上确认登录</p>
       </div>
       <div class="dialog-ops">
         <button id="login-start" class="btn primary block"><span class="nav-icon" data-icon="refresh-cw"></span><span
@@ -297,7 +297,7 @@
     </div>
   </dialog>
 
-  <!-- 账号详情 -->
+  <!-- Account details -->
   <dialog id="detail-dialog" class="dialog dialog-wide" aria-labelledby="detail-title">
     <div class="dialog-body">
       <button id="detail-close" class="dialog-close" aria-label="关闭">×</button>
@@ -311,7 +311,7 @@
     </div>
   </dialog>
 
-  <!-- 操作确认 -->
+  <!-- Confirmation -->
   <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
     <div class="dialog-body">
       <h2 id="confirm-title">确认操作</h2>

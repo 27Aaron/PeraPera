@@ -13,7 +13,7 @@ import (
 	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
-// stubTransport 官方接口桩,模式与 internal/upstream 的单测一致。
+// stubTransport is an upstream API stub, matching the pattern used in internal/upstream tests.
 type stubTransport func(*http.Request) (*http.Response, error)
 
 func (f stubTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -26,7 +26,7 @@ func stubResp(status int, body string) *http.Response {
 	}
 }
 
-// newChallengeServer 构造直调 handler 的最小 Server:临时库 + 桩化的官方接口。
+// newChallengeServer builds a minimal Server that calls handlers directly: temp DB + stubbed upstream API.
 func newChallengeServer(t *testing.T, transport stubTransport) *Server {
 	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -51,7 +51,7 @@ func postJoin(s *Server, vid, body string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestChallengeJoinValidation 覆盖请求体非 JSON 与白名单外的 challenge_id。
+// TestChallengeJoinValidation covers a non-JSON body and a challenge_id outside the allowlist.
 func TestChallengeJoinValidation(t *testing.T) {
 	s := newChallengeServer(t, func(r *http.Request) (*http.Response, error) {
 		t.Fatal("校验失败的请求不应触达官方接口")
@@ -75,7 +75,7 @@ func TestChallengeJoinUnknownAccount(t *testing.T) {
 	}
 }
 
-// TestChallengeJoinAlreadyJoined 映射为 409,前端据此提示"已参与"。
+// TestChallengeJoinAlreadyJoined maps to 409 so the frontend can show "already joined".
 func TestChallengeJoinAlreadyJoined(t *testing.T) {
 	s := newChallengeServer(t, func(r *http.Request) (*http.Response, error) {
 		return stubResp(http.StatusOK, `{"errcode":-2904,"errmsg":"-2904"}`), nil
@@ -85,7 +85,7 @@ func TestChallengeJoinAlreadyJoined(t *testing.T) {
 	}
 }
 
-// TestChallengeJoinSuccess 报名成功后落一条审计日志。
+// TestChallengeJoinSuccess writes an audit log after a successful join.
 func TestChallengeJoinSuccess(t *testing.T) {
 	s := newChallengeServer(t, func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path != "/challenge/join" {
@@ -106,7 +106,7 @@ func TestChallengeJoinSuccess(t *testing.T) {
 	}
 }
 
-// --- 自动参与:设置 API ---
+// --- Auto-join: settings API ---
 
 func postAutoJoin(s *Server, vid, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/api/accounts/"+vid+"/challenge/auto-join", strings.NewReader(body))
@@ -136,7 +136,7 @@ func TestChallengeAutoJoinSetting(t *testing.T) {
 	}
 }
 
-// TestChallengeDetailIncludesAutoJoin GET 响应携带开关,前端据此回显。
+// TestChallengeDetailIncludesAutoJoin checks that the GET response carries the switch for the frontend to display.
 func TestChallengeDetailIncludesAutoJoin(t *testing.T) {
 	s := newChallengeServer(t, func(r *http.Request) (*http.Response, error) {
 		return stubResp(http.StatusOK, `{"challengeList":[]}`), nil
@@ -156,9 +156,9 @@ func TestChallengeDetailIncludesAutoJoin(t *testing.T) {
 	}
 }
 
-// --- 自动参与:调度器 ---
+// --- Auto-join: scheduler ---
 
-// schedStub 构造带请求计数的官方接口桩:detail/join 各自返回指定内容。
+// schedStub builds an upstream API stub with request counters: detail/join return the configured content.
 type schedStub struct {
 	detailStatus int
 	detailBody   string
@@ -201,7 +201,8 @@ func TestAutoJoinJoinsWhenNoActiveChallenge(t *testing.T) {
 }
 
 func TestAutoJoinJoinsAfterChallengeEnds(t *testing.T) {
-	// 已结束的挑战(status=2)也应触发报名下一期,并记录完成通知去重键。
+	// An ended challenge (status=2) should also trigger joining the next one and record the
+	// completion-notification dedup key.
 	st := &schedStub{
 		detailStatus: http.StatusOK,
 		detailBody:   `{"challengeList":[{"id":"ChallengeLongTermFree","status":2,"startTime":100,"endTime":200,"readDays":21}]}`,
@@ -238,13 +239,13 @@ func TestAutoJoinRespectsSwitchAndBackoff(t *testing.T) {
 	st := &schedStub{detailStatus: http.StatusOK, detailBody: `{"challengeList":[]}`}
 	s := newChallengeServer(t, st.transport())
 
-	// 开关关闭:不发起任何请求。
+	// Switch off: no requests are made.
 	s.autoJoinChallenges(context.Background())
 	if st.detailCalls != 0 {
 		t.Fatalf("开关关闭仍查询, detail=%d", st.detailCalls)
 	}
 
-	// 开启后查询失败:进入退避,下一轮不再请求。
+	// Switch on, query fails: enter backoff, no request next round.
 	st.detailStatus = http.StatusInternalServerError
 	enableAutoJoin(t, s, "v1")
 	s.autoJoinChallenges(context.Background())
@@ -258,7 +259,7 @@ func TestAutoJoinRespectsSwitchAndBackoff(t *testing.T) {
 }
 
 func TestAutoJoinTreatsAlreadyJoinedAsDone(t *testing.T) {
-	// 视图竞态:detail 显示未报名但 join 返回 -2904,应静默吸收,不进入退避。
+	// View race: detail says not joined but join returns -2904; absorb it silently without entering backoff.
 	st := &schedStub{detailStatus: http.StatusOK, detailBody: `{"challengeList":[]}`, joinStatus: http.StatusOK, joinBody: `{"errcode":-2904,"errmsg":"-2904"}`}
 	s := newChallengeServer(t, st.transport())
 	enableAutoJoin(t, s, "v1")

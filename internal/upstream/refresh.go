@@ -11,21 +11,24 @@ import (
 )
 
 const (
-	// refreshTimeout 是单次刷新请求的上限,独立于调用方 ctx。
+	// refreshTimeout caps a single refresh request, independent of the caller's ctx.
 	refreshTimeout = 20 * time.Second
 )
 
-// Refresh 用 refreshToken 换新 accessToken。
+// Refresh exchanges refreshToken for a new accessToken.
 //
-// 服务端可能同时轮换 refreshToken:返回值里的 RefreshToken 为空表示沿用旧的,
-// 非空表示已轮换。调用方必须立刻持久化返回的凭据,丢了轮换值就只能重新扫码。
+// The server may rotate refreshToken as well: an empty RefreshToken in the
+// result means the old one is kept, a non-empty one means it was rotated.
+// Callers must persist the returned credentials immediately; losing a rotated
+// value means the user has to scan the QR code again.
 func (c *Client) Refresh(ctx context.Context, creds *Credentials) (*Credentials, error) {
 	if creds == nil || creds.RefreshToken == "" || creds.DeviceID == "" {
 		return nil, errors.New("凭据不完整,无法刷新")
 	}
 
-	// 同一账号同一时刻只允许一次刷新。微信读书可能轮换 refreshToken,
-	// 重复消费旧 Token 会让后一个请求覆盖前一个请求刚保存的新凭据。
+	// Only one refresh per account may run at a time. The service may rotate
+	// refreshToken, and consuming an old token twice lets a later request
+	// overwrite the new credentials just saved by an earlier one.
 	source := cloneCredentials(creds)
 	for {
 		c.refreshMu.Lock()
@@ -36,10 +39,13 @@ func (c *Client) Refresh(ctx context.Context, creds *Credentials) (*Credentials,
 		if call != nil {
 			select {
 			case <-call.done:
-				// 上一次刷新已成功结束:调用方手里的凭据若不是最新一代,其
-				// refreshToken 很可能已被这条链路消费过,绝不能拿它再打 /login,
-				// 直接交还最新一代(进程内所有轮换都经此 client 并已落库)。
-				// 手里就是最新一代说明是正常的到期续期,走真实刷新。
+				// The previous refresh finished successfully: if the caller's
+				// credentials are not the latest generation, their refreshToken was
+				// most likely consumed by that chain, so never send it to /login
+				// again. Return the latest generation instead (all in-process
+				// rotations go through this client and are persisted).
+				// If the caller already holds the latest generation, this is a
+				// normal expiry renewal, so perform a real refresh.
 				if call.err == nil && !sameCredentials(call.next, source) {
 					c.refreshMu.Unlock()
 					return cloneCredentials(call.next), nil
@@ -55,8 +61,9 @@ func (c *Client) Refresh(ctx context.Context, creds *Credentials) (*Credentials,
 				if sameCredentials(call.source, source) {
 					return cloneCredentials(call.next), call.err
 				}
-				// 当前凭据已不同,说明前一次刷新可能已经完成轮换;
-				// 等它退出后重新尝试,确保同一账号不会并发刷新。
+				// The current credentials have changed, meaning the earlier refresh
+				// may have completed a rotation; retry after it exits so the account
+				// never refreshes concurrently.
 				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()
@@ -66,8 +73,10 @@ func (c *Client) Refresh(ctx context.Context, creds *Credentials) (*Credentials,
 		c.refreshes[creds.Vid] = call
 		c.refreshMu.Unlock()
 
-		// 请求送出后服务端就可能已轮换 refreshToken:调用方中途取消(如浏览器断开)
-		// 也要等到结果并交给 OnRefresh 落库,否则新 Token 遗失只能重新扫码。
+		// The server may rotate refreshToken once the request is sent: even if the
+		// caller cancels midway (e.g. the browser disconnects), wait for the result
+		// and persist it via OnRefresh; otherwise the new token is lost and the
+		// user must rescan.
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 		next, err := c.refresh(rctx, creds)
 		cancel()
@@ -84,7 +93,7 @@ func (c *Client) Refresh(ctx context.Context, creds *Credentials) (*Credentials,
 
 func (c *Client) refresh(ctx context.Context, creds *Credentials) (*Credentials, error) {
 	ts := unixMilli()
-	random := randIntn(1000) + 1 // 参考实现的刷新签名 random 取 1..1000
+	random := randIntn(1000) + 1 // reference implementation draws 1..1000 for the refresh signature
 	body, status, err := c.postJSON(ctx, BaseURL+"/login", versionHeaders(), map[string]any{
 		"deviceId":     creds.DeviceID,
 		"deviceName":   deviceName,

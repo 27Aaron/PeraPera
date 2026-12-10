@@ -1,4 +1,4 @@
-# 版本控制与本地开发配置
+# Version control and local development config
 .git
 .github
 .direnv
@@ -6,7 +6,7 @@
 .env.*
 !.env.example
 
-# 本地运行数据与构建产物
+# Local runtime data and build artifacts
 data
 dist
 perapera
@@ -15,18 +15,18 @@ perapera-bin
 *.db-wal
 *.db-shm
 
-# 编辑器与系统文件
+# Editor and system files
 .DS_Store
 Thumbs.db
 *.swp
 *.swo
 *~
 
-# 文档与本地辅助文件
+# Documentation and local helper files
 README*
 *.log
 
-# Nix 打包与文档资源
+# Nix packaging and documentation assets
 nix
 flake.nix
 flake.lock

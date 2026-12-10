@@ -1,4 +1,5 @@
-// 推送渠道配置的持久化:四类渠道各固定一行,按类型存取,支持多渠道同时广播。
+// Persistence for push channel configs: one fixed row per channel type, read and written by
+// type, supporting broadcast across several channels at once.
 package store
 
 import (
@@ -7,11 +8,12 @@ import (
 	"time"
 )
 
-// PushChannel 是单个推送渠道的配置。
+// PushChannel is the configuration of a single push channel.
 type PushChannel struct {
 	Type    string `json:"type"`
 	Enabled bool   `json:"enabled"`
-	// Params 是渠道参数的 JSON 串(各渠道字段不同),保存前由调用方校验。
+	// Params is the channel's JSON parameter string (fields differ per channel); the caller
+	// validates it before saving.
 	Params string `json:"params"`
 }
 
@@ -50,7 +52,7 @@ func queryPushChannels(db *sql.DB, query string) ([]*PushChannel, error) {
 	return out, rows.Err()
 }
 
-// GetPushChannel 读取单个渠道配置;没有保存过时返回 ErrNotFound。
+// GetPushChannel reads a single channel config; it returns ErrNotFound when none was ever saved.
 func GetPushChannel(db *sql.DB, chType string) (*PushChannel, error) {
 	row := db.QueryRow(`SELECT type, enabled, params FROM perapera_push_channel WHERE type = ?`, chType)
 	c := &PushChannel{Type: chType}
@@ -73,7 +75,7 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-// SavePushChannel 保存渠道配置，同时兼容早期带 id 列的表。
+// SavePushChannel saves a channel config and stays compatible with early tables that had an id column.
 func SavePushChannel(db *sql.DB, c *PushChannel) error {
 	if c.Type == "" {
 		return errors.New("渠道类型不能为空")

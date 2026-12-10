@@ -1,5 +1,5 @@
-// Package upstream 实现微信读书移动端(墨水屏客户端)私有协议:
-// 终端扫码登录、refreshToken 换新。
+// Package upstream implements the service's private mobile (e-ink client)
+// protocol: QR-code login from a terminal and refreshToken renewal.
 package upstream
 
 import (
@@ -21,7 +21,8 @@ import (
 const (
 	BaseURL = "https://i.weread.qq.com"
 
-	// 微信读书注册的微信 AppID 与 OAuth scope,扫码授权走的就是这套参数。
+	// AppID and OAuth scope registered for the service; QR-code
+	// authorization uses exactly these parameters.
 	wxAppID  = "wxab9b71ad2b90ff34"
 	wxScope  = "snsapi_userinfo,snsapi_timeline,snsapi_friend"
 	nonceStr = "weread"
@@ -29,16 +30,18 @@ const (
 	deviceName = "BOOX"
 	deviceType = 3
 
-	// 微信读书 2.1.2 安卓客户端跑在 Onyx BOOX 墨水屏上的完整设备指纹。
-	// 服务端按 UA + 版本头组合识别客户端,改动任何一项都可能被风控,
-	// 因此与参考实现(weread-omni)保持逐字一致。
+	// Complete device fingerprint of the 2.1.2 Android client running on an
+	// Onyx BOOX e-ink device. The server identifies clients by the UA plus
+	// version headers, and changing any of them may trigger risk control, so
+	// this matches the reference implementation byte for byte.
 	userAgent  = "WeRead/2.1.2 WRBrand/Onyx wr_eink Dalvik/2.1.0 (Linux; U; Android 11; BOOX Build/onyx)"
 	appVersion = "2.1.2.10245900"
 
 	maxResponseBytes = 16 << 20
 )
 
-// Credentials 是登录与续期产出的凭据四元组,与 SQLite 里持久化的字段一一对应。
+// Credentials is the four-part credential set produced by login and refresh,
+// mapping one-to-one to the fields persisted in SQLite.
 type Credentials struct {
 	Vid          string
 	AccessToken  string
@@ -46,19 +49,21 @@ type Credentials struct {
 	DeviceID     string
 }
 
-// Client 是协议客户端,可注入自定义 *http.Client 便于测试。
+// Client is a protocol client; a custom *http.Client can be injected for testing.
 type Client struct {
 	HTTP *http.Client
-	// OnRefresh 在每次成功刷新凭据后同步调用一次(先于等待中的调用方返回),
-	// 用于立即持久化轮换后的凭据。须在首次使用 Client 前设置。
+	// OnRefresh is called synchronously after each successful credential refresh
+	// (before waiting callers return) so rotated credentials can be persisted
+	// immediately. It must be set before the Client is first used.
 	OnRefresh func(next *Credentials)
 
 	refreshMu sync.Mutex
 	refreshes map[string]*refreshCall
 }
 
-// refreshCall 表示同一账号最近一次(可能仍在进行的)凭据刷新。
-// 多个请求同时发现会话过期时,后到的请求复用前一个请求的结果,避免重复消费 refreshToken。
+// refreshCall represents the most recent (possibly still running) credential
+// refresh for an account. When several requests discover an expired session at
+// once, later ones reuse the earlier result instead of consuming refreshToken twice.
 type refreshCall struct {
 	source   *Credentials
 	done     chan struct{}
@@ -70,7 +75,7 @@ type refreshCall struct {
 func NewClient() *Client {
 	return &Client{HTTP: &http.Client{
 		Timeout: 70 * time.Second,
-		// 协议里出现重定向都按异常处理,不跟随。
+		// Redirects are treated as errors by the protocol; never follow them.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, refreshes: make(map[string]*refreshCall)}
 }
@@ -86,8 +91,9 @@ func versionHeaders() map[string]string {
 	}
 }
 
-// authHeaders 是业务接口的鉴权头:vid + accessToken 直接平铺在请求头上,
-// 等价于网页版的 Cookie。
+// authHeaders returns the authentication headers for business endpoints:
+// vid and accessToken are sent directly as request headers, equivalent to
+// the web client's Cookie.
 func authHeaders(creds *Credentials) map[string]string {
 	return map[string]string{
 		"vid":         creds.Vid,
@@ -95,8 +101,9 @@ func authHeaders(creds *Credentials) map[string]string {
 	}
 }
 
-// checkBusinessCode 检查业务响应包络:errCode -2012 映射为会话过期,
-// 其它非 0 值转为错误。非 JSON 或无 errCode 的响应视为通过。
+// checkBusinessCode inspects the business response envelope: errCode -2012 maps
+// to an expired session, and any other non-zero value becomes an error.
+// Non-JSON responses or ones without errCode are treated as success.
 func checkBusinessCode(body []byte) error {
 	var envelope struct {
 		ErrCode json.Number `json:"errCode"`
@@ -114,11 +121,12 @@ func checkBusinessCode(body []byte) error {
 	return nil
 }
 
-// ErrSessionExpired 表示服务端判定会话失效(errCode -2012 / HTTP 401),
-// 调用方应刷新凭据后重试一次。
+// ErrSessionExpired indicates that the server considers the session invalid
+// (errCode -2012 / HTTP 401); callers should refresh credentials and retry once.
 var ErrSessionExpired = errors.New("会话已过期")
 
-// sign 复刻服务端校验的防篡改签名:SHA-256(timestamp + deviceId + random) 的十六进制小写。
+// sign reproduces the tamper-proof signature checked by the server:
+// lowercase hex SHA-256 of timestamp + deviceId + random.
 func sign(timestampMs int64, deviceID string, random int) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%d%s%d", timestampMs, deviceID, random)))
 	return hex.EncodeToString(sum[:])
@@ -159,7 +167,8 @@ func (c *Client) postJSON(ctx context.Context, rawURL string, headers map[string
 	return c.do(ctx, http.MethodPost, rawURL, headers, body)
 }
 
-// rawString 兼容 vid 这类服务端可能回字符串或整数的字段。
+// rawString handles fields such as vid that the server may return as a string
+// or an integer.
 func rawString(raw json.RawMessage) string {
 	s := string(raw)
 	if s == "null" {
@@ -174,11 +183,11 @@ func rawString(raw json.RawMessage) string {
 	return s
 }
 
-// randIntn 返回 [0, n) 的密码学安全随机数。
+// randIntn returns a cryptographically secure random int in [0, n).
 func randIntn(n int) int {
 	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
 	if err != nil {
-		// 熵源不可用属致命错误,直接终止。
+		// An unavailable entropy source is fatal, so terminate immediately.
 		panic("upstream: crypto/rand unavailable: " + err.Error())
 	}
 	return int(v.Int64())
@@ -192,7 +201,8 @@ func randomDigits(n int) string {
 	return string(out)
 }
 
-// NewDeviceID 生成 e-ink 设备 ID:eink334691225 前缀 + 63 位随机数的 19 位十进制。
+// NewDeviceID generates an e-ink device ID: the eink334691225 prefix followed by
+// a zero-padded 19-digit decimal of a 63-bit random number.
 func NewDeviceID() string {
 	v, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 63))
 	if err != nil {

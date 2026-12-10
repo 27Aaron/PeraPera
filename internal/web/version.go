@@ -13,7 +13,8 @@ import (
 
 const Version = "0.5.4"
 
-// 只比较稳定版本的数字段，避免将旧版本或不同标签格式误报为更新。
+// Compare only the numeric segments of stable versions to avoid false update notices
+// for older versions or other tag formats.
 func newerVersion(latest, current string) bool {
 	parse := func(v string) ([]int, bool) {
 		parts := strings.Split(strings.TrimPrefix(v, "v"), ".")
@@ -46,8 +47,9 @@ func newerVersion(latest, current string) bool {
 	return false
 }
 
-// 每次打开页面都会查询版本;GitHub 未验证接口每 IP 每小时仅 60 次,
-// 成功结果缓存 1 小时,失败结果缓存 5 分钟,避免多分页/频繁刷新被限流。
+// Every page open checks the version; the unauthenticated GitHub API allows only 60
+// requests per IP per hour, so successes are cached for 1 hour and failures for 5
+// minutes to avoid rate limits from multiple tabs or frequent refreshes.
 const (
 	versionCacheTTL     = time.Hour
 	versionFailCacheTTL = 5 * time.Minute
@@ -86,7 +88,7 @@ func (s *Server) latestRelease(ctx context.Context) *latestRelease {
 	if !c.checkedAt.IsZero() && time.Since(c.checkedAt) < ttl {
 		return c.release
 	}
-	// 结果供所有请求共用,不随单一浏览器请求取消而记成失败。
+	// The result is shared by all requests, so cancellation of a single browser request does not count as a failure.
 	c.release, c.checkedAt = fetchLatestRelease(context.WithoutCancel(ctx)), time.Now()
 	return c.release
 }
