@@ -139,7 +139,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 <script>
   // 与主界面一致：优先用户手动选择的主题，其次跟随系统。
   document.documentElement.dataset.theme =
-    localStorage.getItem("weread-theme") ||
+    localStorage.getItem("perapera-theme") ||
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 </script>
 <link rel="stylesheet" href="/font.css">
