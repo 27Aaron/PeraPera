@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // newActServer 构造带活动接口桩的最小 Server,记录每次请求的 cmd/source。
@@ -40,7 +40,7 @@ func newActServer(t *testing.T, respond func(cmd, source string) (int, string)) 
 	if err := store.Save(db, &store.Credential{Vid: "v1", RefreshToken: "rt", DeviceID: "dev", AccessToken: "tok"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = stubTransport(transport)
 	return &Server{db: db, client: client}, &calls
 }

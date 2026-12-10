@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // challengeAutoJoinKey 是「自动参与下一期挑战」开关在 weread_setting 的键前缀,
@@ -27,7 +27,7 @@ const (
 // GET /api/accounts/{vid}/challenge
 func (s *Server) handleChallengeDetail(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.ChallengeDetail(r.Context(), creds)
 	})
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *Server) challengeAutoJoinOn(vid string) bool {
 // GET /api/accounts/{vid}/challenge/history
 func (s *Server) handleChallengeHistory(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.ChallengeHistory(r.Context(), creds)
 	})
 	if err != nil {
@@ -111,15 +111,15 @@ func (s *Server) handleChallengeJoin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("请求体不是 JSON"))
 		return
 	}
-	if body.ChallengeID != weread.ChallengeLongTermFree {
+	if body.ChallengeID != upstream.ChallengeLongTermFree {
 		writeErr(w, http.StatusBadRequest, errors.New("参数无效:challenge_id 仅支持 ChallengeLongTermFree(21 天免费挑战)"))
 		return
 	}
-	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.ChallengeJoin(r.Context(), creds, body.ChallengeID)
 	})
 	if err != nil {
-		if errors.Is(err, weread.ErrChallengeAlreadyJoined) {
+		if errors.Is(err, upstream.ErrChallengeAlreadyJoined) {
 			writeErr(w, http.StatusConflict, err)
 			return
 		}
@@ -178,7 +178,7 @@ func (s *Server) autoJoinChallenges(ctx context.Context) {
 }
 
 func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
-	data, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.ChallengeDetail(ctx, creds)
 	})
 	if err != nil {
@@ -186,23 +186,23 @@ func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
 		s.logf("warn", "reading", vid, "挑战自动参与:详情查询失败(%v),1 小时后重试", err)
 		return
 	}
-	prog, has, err := weread.ParseChallengeDetail(data)
+	prog, has, err := upstream.ParseChallengeDetail(data)
 	if err != nil {
 		return // 响应形态异常,静默跳过等待下一轮
 	}
 	if has {
-		if prog.Status == weread.ChallengeStatusInProgress {
+		if prog.Status == upstream.ChallengeStatusInProgress {
 			return
 		}
-		if prog.Status == weread.ChallengeStatusSucceeded && s.pushChallengeDoneAndJoin(ctx, vid, prog) {
+		if prog.Status == upstream.ChallengeStatusSucceeded && s.pushChallengeDoneAndJoin(ctx, vid, prog) {
 			return
 		}
 	}
 	// 走到这里说明未报名或挑战已结束:报名下一期。
-	_, _, err = s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
-		return s.client.ChallengeJoin(ctx, creds, weread.ChallengeLongTermFree)
+	_, _, err = s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
+		return s.client.ChallengeJoin(ctx, creds, upstream.ChallengeLongTermFree)
 	})
-	if errors.Is(err, weread.ErrChallengeAlreadyJoined) {
+	if errors.Is(err, upstream.ErrChallengeAlreadyJoined) {
 		return // 服务端已有进行中的挑战,本地视图下一轮会追上
 	}
 	if err != nil {
@@ -218,7 +218,7 @@ func (s *Server) autoJoinAccount(ctx context.Context, vid string) {
 // 当场报名下一期,「完成 + 已报名」合并为一条推送,报名失败文末注明重试,
 // 由后续常规报名路径补齐。用该期 startTime 去重,同一期只推送一次;
 // 返回 true 表示本轮无需再走常规报名路径。
-func (s *Server) pushChallengeDoneAndJoin(ctx context.Context, vid string, prog weread.ChallengeProgress) bool {
+func (s *Server) pushChallengeDoneAndJoin(ctx context.Context, vid string, prog upstream.ChallengeProgress) bool {
 	key := challengeNotifiedStartKey + vid
 	start := strconv.FormatInt(prog.StartTime, 10)
 	if v, err := store.GetSetting(s.db, key); err == nil && v == start {
@@ -233,10 +233,10 @@ func (s *Server) pushChallengeDoneAndJoin(ctx context.Context, vid string, prog 
 		s.notifyFarmResult(vid, "info", "21 天阅读挑战完成", "本期挑战已完成,勋章与奖励已由官方发放。")
 		return true
 	}
-	_, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
-		return s.client.ChallengeJoin(ctx, creds, weread.ChallengeLongTermFree)
+	_, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
+		return s.client.ChallengeJoin(ctx, creds, upstream.ChallengeLongTermFree)
 	})
-	if errors.Is(err, weread.ErrChallengeAlreadyJoined) {
+	if errors.Is(err, upstream.ErrChallengeAlreadyJoined) {
 		s.notifyFarmResult(vid, "info", "21 天阅读挑战完成", "本期挑战已完成,勋章与奖励已由官方发放;下一期已在进行中。")
 		return true
 	}

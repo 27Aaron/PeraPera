@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // sessionTTL 是登录会话在内存中的保留时长:覆盖 5 分钟扫码窗口,
@@ -28,7 +28,7 @@ type loginSession struct {
 	confirmURL string
 	status     string // pending | scanned | success | expired | declined | canceled | error
 	errMsg     string
-	creds      *weread.Credentials
+	creds      *upstream.Credentials
 	createdAt  time.Time
 	cancel     context.CancelFunc
 }
@@ -39,10 +39,10 @@ type loginManager struct {
 	mu       sync.Mutex
 	sessions map[string]*loginSession
 	db       *sql.DB
-	client   *weread.Client
+	client   *upstream.Client
 }
 
-func newLoginManager(db *sql.DB, client *weread.Client) *loginManager {
+func newLoginManager(db *sql.DB, client *upstream.Client) *loginManager {
 	return &loginManager{sessions: map[string]*loginSession{}, db: db, client: client}
 }
 
@@ -149,7 +149,7 @@ func (m *loginManager) setStatus(id, status string) {
 
 // finish 收尾一次登录:落库并标记最终状态。
 // 状态字段的写入全部收进锁内,与 get 的读取互斥。
-func (m *loginManager) finish(id string, creds *weread.Credentials, err error) {
+func (m *loginManager) finish(id string, creds *upstream.Credentials, err error) {
 	m.mu.Lock()
 	sess, ok := m.sessions[id]
 	m.mu.Unlock()
@@ -186,9 +186,9 @@ func (m *loginManager) finish(id string, creds *weread.Credentials, err error) {
 		sess.status = "success"
 		sess.creds = creds
 		m.mu.Unlock()
-	case errors.Is(err, weread.ErrQRExpired):
+	case errors.Is(err, upstream.ErrQRExpired):
 		fail("expired", err.Error())
-	case errors.Is(err, weread.ErrQRDeclined):
+	case errors.Is(err, upstream.ErrQRDeclined):
 		fail("declined", err.Error())
 	case errors.Is(err, context.Canceled):
 		fail("canceled", "登录已取消")
@@ -202,7 +202,7 @@ func (m *loginManager) finish(id string, creds *weread.Credentials, err error) {
 func (m *loginManager) warmDetails(record *store.Credential) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	d, err := m.client.Details(ctx, toWeread(record))
+	d, err := m.client.Details(ctx, toUpstream(record))
 	if err != nil {
 		return
 	}

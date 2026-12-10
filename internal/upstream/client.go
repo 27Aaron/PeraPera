@@ -1,6 +1,6 @@
-// Package weread 实现微信读书移动端(墨水屏客户端)私有协议:
+// Package upstream 实现微信读书移动端(墨水屏客户端)私有协议:
 // 终端扫码登录、refreshToken 换新。
-package weread
+package upstream
 
 import (
 	"bytes"
@@ -179,7 +179,7 @@ func randIntn(n int) int {
 	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
 	if err != nil {
 		// 熵源不可用属致命错误,直接终止。
-		panic("weread: crypto/rand unavailable: " + err.Error())
+		panic("upstream: crypto/rand unavailable: " + err.Error())
 	}
 	return int(v.Int64())
 }
@@ -196,7 +196,7 @@ func randomDigits(n int) string {
 func NewDeviceID() string {
 	v, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 63))
 	if err != nil {
-		panic("weread: crypto/rand unavailable: " + err.Error())
+		panic("upstream: crypto/rand unavailable: " + err.Error())
 	}
 	return fmt.Sprintf("eink334691225%019d", v.Int64())
 }

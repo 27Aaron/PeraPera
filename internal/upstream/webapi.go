@@ -1,6 +1,6 @@
 // 网页版接口桥接:用移动端凭据(vid/accessToken/refreshToken)换取网页会话 Cookie,
 // 再以 Cookie 调用仅网页版提供的接口(用户信息、会员卡)。
-package weread
+package upstream
 
 import (
 	"bytes"

@@ -1,5 +1,5 @@
 // 阅读数据查询:书币余额。
-package weread
+package upstream
 
 import (
 	"context"

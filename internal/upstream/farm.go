@@ -1,6 +1,6 @@
 // 阅读会话:按配置在书架选书,以 30 秒心跳模拟真实阅读推进,
 // 心跳失败时自动续期(网页会话重新桥接 → 移动端凭据刷新)并继续。
-package weread
+package upstream
 
 import (
 	"context"

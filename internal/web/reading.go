@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 type readingConfigBody struct {
@@ -120,13 +120,13 @@ func (s *Server) readingSkipIfReadOn(vid string) bool {
 func (s *Server) todayAlreadyRead(ctx context.Context, vid string) (int, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	data, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.WeeklyExchange(ctx, creds, 0, 0, 0)
 	})
 	if err != nil {
 		return 0, false
 	}
-	var rw weread.WeeklyRewards
+	var rw upstream.WeeklyRewards
 	if json.Unmarshal(data, &rw) != nil {
 		return 0, false
 	}
@@ -141,9 +141,9 @@ func (s *Server) shelfBookIDs(ctx context.Context, vid string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	creds := toWeread(c)
+	creds := toUpstream(c)
 	shelf, err := s.client.ShelfSync(ctx, creds)
-	if errors.Is(err, weread.ErrSessionExpired) {
+	if errors.Is(err, upstream.ErrSessionExpired) {
 		next, rerr := s.client.Refresh(ctx, creds)
 		if rerr != nil {
 			return nil, fmt.Errorf("会话已过期且续期失败: %w", rerr)
@@ -192,13 +192,13 @@ func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 		}
 		bookIDs = ids
 	}
-	var task weread.FarmTask
+	var task upstream.FarmTask
 	if bookID, done, total, ok := cfg.ResumeTask(); ok {
-		task = weread.FarmTask{BookID: bookID, Done: done, Total: total}
+		task = upstream.FarmTask{BookID: bookID, Done: done, Total: total}
 	} else {
-		task = weread.NewFarmTask(bookIDs, cfg.Minutes)
+		task = upstream.NewFarmTask(bookIDs, cfg.Minutes)
 	}
-	if err := s.startFarm(vid, task, toWeread(c)); err != nil {
+	if err := s.startFarm(vid, task, toUpstream(c)); err != nil {
 		if errors.Is(err, errFarmAlreadyRunning) {
 			writeErr(w, http.StatusConflict, err)
 		} else {
@@ -211,7 +211,7 @@ func (s *Server) handleReadingRun(w http.ResponseWriter, r *http.Request) {
 
 type farmSessionHandle struct {
 	cancel context.CancelFunc
-	ctrl   *weread.FarmControl
+	ctrl   *upstream.FarmControl
 }
 
 var errFarmAlreadyRunning = errors.New("该账号已有阅读会话在进行中")
@@ -223,13 +223,13 @@ func (s *Server) farmRunning(vid string) bool {
 	return ok
 }
 
-func (s *Server) startFarm(vid string, task weread.FarmTask, creds *weread.Credentials) error {
+func (s *Server) startFarm(vid string, task upstream.FarmTask, creds *upstream.Credentials) error {
 	s.farmMu.Lock()
 	if _, running := s.farms[vid]; running || s.closing {
 		s.farmMu.Unlock()
 		return errFarmAlreadyRunning
 	}
-	ctrl := weread.NewFarmControl()
+	ctrl := upstream.NewFarmControl()
 	// 会话 ctx 与句柄共享同一个 cancel:「停止」按钮调用它即可终止整场会话,
 	// 包括失败重试的等待期;单次尝试的超时在循环内按剩余进度单独计算。
 	runCtx, runCancel := context.WithCancel(s.ctx)
@@ -265,14 +265,14 @@ func (s *Server) startFarm(vid string, task weread.FarmTask, creds *weread.Crede
 		// 会话失败(网络等)自动重试:间隔 5 分钟,最多 2 次,重试期间不打扰推送;
 		// 中断(服务端中途拒绝)可能是风控信号,不重试,保留进度交用户处理。
 		const maxRetries = 2
-		var result *weread.FarmResult
+		var result *upstream.FarmResult
 		var err error
 		retries := 0
 		heartbeats := 0
 		attemptCreds := creds
 		for {
 			attemptCtx, attemptCancel := context.WithTimeout(runCtx, time.Duration(task.Total-task.Done+10)*time.Minute)
-			var next *weread.Credentials
+			var next *upstream.Credentials
 			result, next, err = s.client.FarmSession(attemptCtx, attemptCreds, task, func(done, total int, msg string) {
 				heartbeats++
 				// 断点每次心跳(30 秒)落库,粒度 0.5 分钟,供续跑与页面进度;
@@ -365,7 +365,7 @@ func (s *Server) ResumeInterrupted() {
 		}
 		s.logf("info", "farm", cfg.Vid, "《%s》续跑上次未完成的阅读会话(已完成 %.1f/%.1f 分钟)",
 			s.readingBookTitle(cfg.Vid, bookID), float64(done)*0.5, float64(total)*0.5)
-		if err := s.startFarm(cfg.Vid, weread.FarmTask{BookID: bookID, Done: done, Total: total}, toWeread(c)); err != nil && !errors.Is(err, errFarmAlreadyRunning) {
+		if err := s.startFarm(cfg.Vid, upstream.FarmTask{BookID: bookID, Done: done, Total: total}, toUpstream(c)); err != nil && !errors.Is(err, errFarmAlreadyRunning) {
 			s.logf("error", "farm", cfg.Vid, "续跑阅读任务失败: %v", err)
 		}
 	}
@@ -465,10 +465,10 @@ func (s *Server) tickFarm(ctx context.Context) {
 			s.logf("error", "farm", cfg.Vid, "凭据加载失败: %v", err)
 			continue
 		}
-		task := weread.NewFarmTask(bookIDs, cfg.Minutes)
+		task := upstream.NewFarmTask(bookIDs, cfg.Minutes)
 		s.logf("info", "farm", cfg.Vid, "调度器触发每日阅读:%s(计划 %s,目标 %.1f 分钟)",
 			"《"+s.readingBookTitle(cfg.Vid, task.BookID)+"》", cfg.RunAt, float64(task.Total)*0.5)
-		if err := s.startFarm(cfg.Vid, task, toWeread(c)); err != nil {
+		if err := s.startFarm(cfg.Vid, task, toUpstream(c)); err != nil {
 			if !errors.Is(err, errFarmAlreadyRunning) {
 				s.logf("error", "farm", cfg.Vid, "启动阅读任务失败: %v", err)
 			}

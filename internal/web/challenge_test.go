@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
-// stubTransport 官方接口桩,模式与 internal/weread 的单测一致。
+// stubTransport 官方接口桩,模式与 internal/upstream 的单测一致。
 type stubTransport func(*http.Request) (*http.Response, error)
 
 func (f stubTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -37,7 +37,7 @@ func newChallengeServer(t *testing.T, transport stubTransport) *Server {
 	if err := store.Save(db, &store.Credential{Vid: "v1", RefreshToken: "rt", DeviceID: "dev", AccessToken: "tok"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = transport
 	return &Server{db: db, client: client}
 }

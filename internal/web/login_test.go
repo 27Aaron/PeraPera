@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // TestLoginLimitIgnoresFinishedSessions 在途扫码达到上限时拒绝新会话;
 // 这些会话一旦结束(取消),名额必须释放,不能把已结束的会话占满 15 分钟。
 func TestLoginLimitIgnoresFinishedSessions(t *testing.T) {
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = stubTransport(func(r *http.Request) (*http.Response, error) {
 		<-r.Context().Done()
 		return nil, r.Context().Err()

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // handleAccountDetails 返回账号详情(用户信息/会员卡/书架)。
@@ -45,7 +45,7 @@ func (s *Server) handleAccountDetails(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 采集途中的续期已由 OnRefresh 落库。
-	d, err := s.client.Details(r.Context(), toWeread(c))
+	d, err := s.client.Details(r.Context(), toUpstream(c))
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
@@ -67,7 +67,7 @@ func (s *Server) handleAccountDetails(w http.ResponseWriter, r *http.Request) {
 
 // persistDetails 把采集结果写入详情缓存与资料缓存;失败项记入 d.Errs。
 // 缓存写入失败不影响本次返回,前端下次仍可强制刷新。
-func persistDetails(db *sql.DB, vid string, d *weread.Details) {
+func persistDetails(db *sql.DB, vid string, d *upstream.Details) {
 	var shelfJSON []byte
 	if _, failed := d.Errs["shelf"]; !failed {
 		// 书架拉取失败时传空,保留旧缓存而不是写入空书架。

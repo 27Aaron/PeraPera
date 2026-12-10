@@ -25,7 +25,7 @@ func main() {
 	defer stop()
 	dbPath := os.Getenv("WEREAD_DB")
 	if dbPath == "" {
-		dbPath = "data/weread.db"
+		dbPath = "data/upstream.db"
 	}
 	host := os.Getenv("WEREAD_HOST")
 	if host == "" {
