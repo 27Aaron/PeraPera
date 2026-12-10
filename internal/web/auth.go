@@ -15,15 +15,12 @@ import (
 	"github.com/27Aaron/PeraPera/internal/store"
 )
 
-const webSessionTTL = 7 * 24 * time.Hour
+const (
+	webSessionTTL     = 7 * 24 * time.Hour
+	sessionKeySetting = "web_session_key"
+	maxLoginBackoff   = time.Minute
+)
 
-// sessionKeySetting is the key for the session signing key in the perapera_setting table.
-// The key persists across restarts, so restarting the process does not invalidate
-// logged-in browsers; it lives in the same database as credentials (same trust domain), so
-// swapping the database file invalidating all sessions is expected.
-const sessionKeySetting = "web_session_key"
-
-// loadOrCreateSessionKey returns the persisted session signing key, generating and storing one on first run.
 func loadOrCreateSessionKey(db *sql.DB) (string, error) {
 	key, err := store.GetSetting(db, sessionKeySetting)
 	if !errors.Is(err, store.ErrNotFound) {
@@ -35,9 +32,12 @@ func loadOrCreateSessionKey(db *sql.DB) (string, error) {
 	return key, store.SetSetting(db, sessionKeySetting, key)
 }
 
-// The session token signature also covers the current username and password: changing
-// PERAPERA_USERNAME/PERAPERA_PASSWORD and restarting invalidates previously issued
-// sessions immediately, without waiting 7 days for expiry.
+func (s *Server) authEnabled() bool {
+	return s.username != "" && s.password != ""
+}
+
+// sessionToken binds expiry and current credentials into the HMAC so rotating credentials
+// immediately invalidates previously issued cookies.
 func (s *Server) sessionToken(expires int64) string {
 	stamp := strconv.FormatInt(expires, 10)
 	mac := hmac.New(sha256.New, s.sessionKey)
@@ -51,11 +51,6 @@ func (s *Server) validSession(token string) bool {
 	return ok && err == nil && expires > time.Now().Unix() && hmac.Equal([]byte(token), []byte(s.sessionToken(expires)))
 }
 
-// Login failure backoff: starting with the 3rd consecutive failure, delays grow
-// exponentially (5s/10s/20s... capped at 1 minute) and reset on success. This is a
-// single-user local tool; blocking scripted brute force is enough, so no per-IP tracking.
-const maxLoginBackoff = time.Minute
-
 func (s *Server) loginLocked() bool {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
@@ -65,6 +60,10 @@ func (s *Server) loginLocked() bool {
 func (s *Server) loginMarkResult(ok bool) {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
+	s.loginMarkLocked(ok)
+}
+
+func (s *Server) loginMarkLocked(ok bool) {
 	if ok {
 		s.loginFailures = 0
 		s.loginLockUntil = time.Time{}
@@ -74,24 +73,21 @@ func (s *Server) loginMarkResult(ok bool) {
 	if s.loginFailures < 3 {
 		return
 	}
-	// The failure count itself is unbounded. Computing 1<<n * time.Second directly would
-	// overflow to zero or a negative value; the cap comparison below does not hold for
-	// non-positive values, which would disable the lock. Doubling step by step stops at
-	// the cap instead.
 	wait := 5 * time.Second
 	for i := 3; i < s.loginFailures && wait < maxLoginBackoff; i++ {
 		wait *= 2
 	}
-	if wait > maxLoginBackoff {
-		wait = maxLoginBackoff
-	}
-	s.loginLockUntil = time.Now().Add(wait)
+	s.loginLockUntil = time.Now().Add(min(wait, maxLoginBackoff))
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The login page must render the JinKai font before a session exists, so the font stylesheet cannot be blocked behind login.
-		if r.URL.Path == "/login" || r.URL.Path == "/favicon.webp" || r.URL.Path == "/font.css" || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || (s.username == "" && s.password == "") {
+		if !s.authEnabled() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		switch r.URL.Path {
+		case "/login", "/favicon.webp", "/font.css", "/healthz", "/readyz":
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -109,18 +105,31 @@ func (s *Server) auth(next http.Handler) http.Handler {
 }
 
 func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
-	if s.loginLocked() {
+	formOK := r.ParseForm() == nil
+	user, pass := r.Form.Get("username"), r.Form.Get("password")
+
+	// Atomically check lock state and record the attempt under one mutex hold (no brute-force TOCTOU).
+	s.loginMu.Lock()
+	if s.loginFailures >= 3 && time.Now().Before(s.loginLockUntil) {
+		s.loginMu.Unlock()
 		store.AddLog(s.db, "warn", "auth", "", "Web 登录失败:失败次数过多已临时锁定,请稍后再试")
 		http.Redirect(w, r, "/login?error=1", http.StatusSeeOther)
 		return
 	}
-	ok := r.ParseForm() == nil && s.username != "" && s.password != "" &&
-		subtle.ConstantTimeCompare([]byte(r.Form.Get("username")), []byte(s.username)) == 1 &&
-		subtle.ConstantTimeCompare([]byte(r.Form.Get("password")), []byte(s.password)) == 1
-	s.loginMarkResult(ok)
+	ok := formOK && s.authEnabled() &&
+		subtle.ConstantTimeCompare([]byte(user), []byte(s.username)) == 1 &&
+		subtle.ConstantTimeCompare([]byte(pass), []byte(s.password)) == 1
+	s.loginMarkLocked(ok)
+	s.loginMu.Unlock()
+
 	if ok {
 		expires := time.Now().Add(webSessionTTL)
-		http.SetCookie(w, &http.Cookie{Name: "perapera_session", Value: s.sessionToken(expires.Unix()), Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode, Expires: expires, MaxAge: int(webSessionTTL.Seconds())})
+		secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+		http.SetCookie(w, &http.Cookie{
+			Name: "perapera_session", Value: s.sessionToken(expires.Unix()),
+			Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
+			Expires: expires, MaxAge: int(webSessionTTL.Seconds()),
+		})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

@@ -1,7 +1,9 @@
-// Package web provides account management and reading task APIs.
+// Package web provides account management, reading scheduler, and Web UI APIs.
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
 	"embed"
@@ -9,14 +11,14 @@ import (
 	"errors"
 	"hash/fnv"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/skip2/go-qrcode"
 
 	"github.com/27Aaron/PeraPera/internal/store"
 	"github.com/27Aaron/PeraPera/internal/upstream"
@@ -36,21 +38,17 @@ type Server struct {
 	farms              map[string]*farmSessionHandle
 	challengeMu        sync.Mutex
 	challengeBackoff   map[string]time.Time
-	// weeklyBlocks records levels whose claims the service rejected this week
-	// (vid|levelID -> ISO week key), preventing the scheduler from retrying rejected prize
-	// choices repeatedly within the same claim window (issue #102).
-	weeklyBlockMu sync.Mutex
-	weeklyBlocks  map[string]string
-	// Web login failure backoff state (consecutive failure count and lock period); see
-	// loginMarkResult in auth.go.
-	loginMu        sync.Mutex
-	loginFailures  int
-	loginLockUntil time.Time
-	farmWG         sync.WaitGroup
-	closing        bool
-	ctx            context.Context
-	cancel         context.CancelFunc
-	version        versionCache
+	weeklyBlockMu      sync.Mutex
+	weeklyBlocks       map[string]string
+	loginMu            sync.Mutex
+	loginFailures      int
+	loginLockUntil     time.Time
+	farmWG             sync.WaitGroup
+	bgWG               sync.WaitGroup
+	closing            bool
+	ctx                context.Context
+	cancel             context.CancelFunc
+	version            versionCache
 }
 
 func New(db *sql.DB) *Server {
@@ -60,14 +58,18 @@ func New(db *sql.DB) *Server {
 	if err != nil {
 		panic(err)
 	}
-	s := &Server{ctx: ctx, cancel: cancel, sessionKey: []byte(key), farms: map[string]*farmSessionHandle{}, weeklyBlocks: map[string]string{}, db: db, client: client, logins: newLoginManager(db, client), username: os.Getenv("PERAPERA_USERNAME"), password: os.Getenv("PERAPERA_PASSWORD")}
+	lm := newLoginManager(db, client)
+	lm.parentCtx = ctx
+	s := &Server{
+		ctx: ctx, cancel: cancel, sessionKey: []byte(key),
+		farms: map[string]*farmSessionHandle{}, weeklyBlocks: map[string]string{},
+		db: db, client: client, logins: lm,
+		username: os.Getenv("PERAPERA_USERNAME"), password: os.Getenv("PERAPERA_PASSWORD"),
+	}
 	client.OnRefresh = s.persistRefreshed
 	return s
 }
 
-// persistRefreshed is the single persistence point for all credential refreshes: whether the
-// refresh happens in a reading session, details collection, or reward claim, the rotated
-// refreshToken is written immediately so a crash does not lose the session.
 func (s *Server) persistRefreshed(next *upstream.Credentials) {
 	if err := store.UpdateTokens(s.db, next.Vid, next.AccessToken, next.RefreshToken, next.DeviceID); err != nil {
 		s.logf("error", "auth", next.Vid, "续期凭据落库失败: %v", err)
@@ -76,20 +78,137 @@ func (s *Server) persistRefreshed(next *upstream.Credentials) {
 	s.logf("info", "auth", next.Vid, "凭据已续期并落库")
 }
 
+// precomputedAsset stores immutable embedded content, its pre-gzipped form, and content ETag.
+type precomputedAsset struct {
+	raw         []byte
+	gzipped     []byte
+	version     string
+	etag        string
+	contentType string
+}
+
+var (
+	staticAssetsOnce sync.Once
+	staticAssets     map[string]*precomputedAsset
+	appPageAsset     *precomputedAsset
+	loginPageAsset   *precomputedAsset
+	loginErrAsset    *precomputedAsset
+)
+
+var versionedAssetNames = []string{"font.css", "style.css", "app.js", "favicon.webp"}
+
+func initStaticAssets() {
+	staticAssetsOnce.Do(func() {
+		staticAssets = make(map[string]*precomputedAsset, len(versionedAssetNames))
+		for _, name := range versionedAssetNames {
+			raw, _ := staticFiles.ReadFile("static/" + name)
+			ct := mime.TypeByExtension(filepath.Ext(name))
+			if ct == "" {
+				ct = http.DetectContentType(raw)
+			}
+			compressible := strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js")
+			staticAssets[name] = buildAsset(raw, ct, compressible)
+		}
+		indexRaw, _ := staticFiles.ReadFile("static/index.html")
+		appPageAsset = buildAsset([]byte(versionAssetURLsWith(string(indexRaw), staticAssets)), "text/html; charset=utf-8", true)
+		loginPageAsset = buildAsset([]byte(versionAssetURLsWith(renderLoginHTML(""), staticAssets)), "text/html; charset=utf-8", true)
+		loginErrAsset = buildAsset([]byte(versionAssetURLsWith(renderLoginHTML(`<div class="error" role="alert">账号或密码错误，请重试</div>`), staticAssets)), "text/html; charset=utf-8", true)
+	})
+}
+
+func buildAsset(raw []byte, contentType string, compress bool) *precomputedAsset {
+	h := fnv.New64a()
+	_, _ = h.Write(raw)
+	ver := strconv.FormatUint(h.Sum64(), 36)
+	a := &precomputedAsset{
+		raw:         raw,
+		version:     ver,
+		etag:        `"` + ver + `"`,
+		contentType: contentType,
+	}
+	if compress && len(raw) > 256 {
+		var buf bytes.Buffer
+		if gw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression); err == nil {
+			_, _ = gw.Write(raw)
+			if gw.Close() == nil && buf.Len() < len(raw) {
+				a.gzipped = buf.Bytes()
+			}
+		}
+	}
+	return a
+}
+
+func serveAsset(w http.ResponseWriter, r *http.Request, a *precomputedAsset) {
+	w.Header().Set("etag", a.etag)
+	if inm := r.Header.Get("If-None-Match"); inm != "" && strings.Contains(inm, a.etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("content-type", a.contentType)
+	body := a.raw
+	if len(a.gzipped) > 0 && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("content-encoding", "gzip")
+		w.Header().Add("vary", "Accept-Encoding")
+		body = a.gzipped
+	}
+	w.Header().Set("content-length", strconv.Itoa(len(body)))
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_, _ = w.Write(body)
+}
+
+func assetVersion(name string) string {
+	initStaticAssets()
+	if a, ok := staticAssets[name]; ok {
+		return a.version
+	}
+	h := fnv.New64a()
+	if b, err := staticFiles.ReadFile("static/" + name); err == nil {
+		_, _ = h.Write(b)
+	}
+	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+func versionAssetURLsWith(html string, assets map[string]*precomputedAsset) string {
+	for _, name := range versionedAssetNames {
+		if a := assets[name]; a != nil {
+			html = strings.ReplaceAll(html, `"/`+name+`"`, `"/`+name+`?v=`+a.version+`"`)
+		}
+	}
+	return html
+}
+
+func versionAssetURLs(html string) string {
+	initStaticAssets()
+	return versionAssetURLsWith(html, staticAssets)
+}
+
+func versionedStatic(name string) http.HandlerFunc {
+	initStaticAssets()
+	asset := staticAssets[name]
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") == asset.version {
+			w.Header().Set("cache-control", "public, max-age=31536000, immutable")
+		}
+		serveAsset(w, r, asset)
+	}
+}
+
 func (s *Server) Handler() http.Handler {
+	initStaticAssets()
 	sub, err := fs.Sub(staticFiles, "static")
 	if err != nil {
 		panic("web: embedded static missing: " + err.Error())
 	}
 	mux := http.NewServeMux()
-	// Pages themselves are not cached, so a new build is served immediately. Styles, scripts,
-	// and icons have versioned URLs and can be cached long-term once loaded.
 	mux.HandleFunc("GET /login", s.handleLoginPage)
 	mux.HandleFunc("GET /{$}", s.handleAppPage)
-	mux.HandleFunc("GET /font.css", versionedStatic(sub, "font.css"))
-	mux.HandleFunc("GET /style.css", versionedStatic(sub, "style.css"))
-	mux.HandleFunc("GET /app.js", versionedStatic(sub, "app.js"))
-	mux.HandleFunc("GET /favicon.webp", versionedStatic(sub, "favicon.webp"))
+	mux.HandleFunc("GET /index.html", s.handleAppPage)
+	for _, name := range versionedAssetNames {
+		mux.HandleFunc("GET /"+name, versionedStatic(name))
+	}
 	mux.HandleFunc("GET /api/version", s.handleVersion)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /readyz", s.handleReady)
@@ -128,20 +247,15 @@ func (s *Server) Handler() http.Handler {
 	return noStore(http.NewCrossOriginProtection().Handler(s.auth(http.MaxBytesHandler(mux, 1<<20))))
 }
 
-func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("content-type", "text/html; charset=utf-8")
-	errMsg := ""
-	if r.URL.Query().Get("error") == "1" {
-		errMsg = `<div class="error" role="alert">账号或密码错误，请重试</div>`
-	}
-	html := versionAssetURLs(`<!doctype html><html lang="zh-CN">
+func renderLoginHTML(errMsg string) string {
+	return `<!doctype html><html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · PeraPera</title>
 <link rel="icon" type="image/webp" href="/favicon.webp">
+<link rel="preconnect" href="https://gw.alipayobjects.com" crossorigin>
 <script>
-  // Match the main UI: use the user's saved theme, then fall back to the system preference.
   document.documentElement.dataset.theme =
     localStorage.getItem("perapera-theme") ||
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -172,8 +286,6 @@ button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset
 .error{padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--err) 12%,transparent);color:var(--err);font-size:13px;margin-bottom:12px}
 </style>
 <script>
-  // Match the main UI: fall back to system fonts if the webfont is not ready before
-  // the first paint, instead of flashing the fallback and then swapping.
   (function () {
     var sample = '400 15px "TsangerJinKai02"';
     var text = "欢迎回来";
@@ -217,61 +329,23 @@ button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset
   });
 </script>
 </body>
-</html>`)
-	w.Write([]byte(html))
+</html>`
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	initStaticAssets()
+	if r.URL.Query().Get("error") == "1" {
+		serveAsset(w, r, loginErrAsset)
+		return
+	}
+	serveAsset(w, r, loginPageAsset)
 }
 
 func (s *Server) handleAppPage(w http.ResponseWriter, r *http.Request) {
-	b, err := staticFiles.ReadFile("static/index.html")
-	if err != nil {
-		http.Error(w, "页面缺失", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("content-type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(versionAssetURLs(string(b))))
+	initStaticAssets()
+	serveAsset(w, r, appPageAsset)
 }
 
-// versionAssetURLs adds a content fingerprint to static URLs in the page. When content
-// changes the URL changes, so browsers never reuse an old cache; when the URL is unchanged it
-// can still be cached long-term.
-func versionAssetURLs(html string) string {
-	for _, name := range []string{"font.css", "style.css", "app.js", "favicon.webp"} {
-		html = strings.ReplaceAll(html, `"/`+name+`"`, `"/`+name+`?v=`+assetVersion(name)+`"`)
-	}
-	return html
-}
-
-// assetVersion computes a short fingerprint from file content. The app version used to be the
-// URL parameter, but after editing app.js locally a refresh still served old code: the URL did
-// not change, so browsers kept using the one-year immutable cache.
-var assetVersions sync.Map // filename -> fingerprint
-
-func assetVersion(name string) string {
-	if v, ok := assetVersions.Load(name); ok {
-		return v.(string)
-	}
-	h := fnv.New64a()
-	if b, err := staticFiles.ReadFile("static/" + name); err == nil {
-		_, _ = h.Write(b)
-	}
-	v := strconv.FormatUint(h.Sum64(), 36)
-	assetVersions.Store(name, v)
-	return v
-}
-
-// versionedStatic switches to long-term caching only when ?v= matches the current content
-// fingerprint. When the URL has no fingerprint or a stale one, the no-store header set by the
-// outer noStore still applies.
-func versionedStatic(sub fs.FS, name string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("v") == assetVersion(name) {
-			w.Header().Set("cache-control", "public, max-age=31536000, immutable")
-		}
-		http.ServeFileFS(w, r, sub, name)
-	}
-}
-
-// noStore adds no-cache headers to pages and APIs so a new build does not require a hard refresh.
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("cache-control", "no-store")
@@ -292,9 +366,95 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
 
+// loadAccount loads an account or writes a 404/500 error response and returns nil.
+func (s *Server) loadAccount(w http.ResponseWriter, vid string) *store.Credential {
+	c, err := store.Load(s.db, vid)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, err)
+		return nil
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return nil
+	}
+	return c
+}
+
+// boolSetting reads a perapera_setting "1"/"0" toggle, returning defaultVal when unset.
+func (s *Server) boolSetting(key string, defaultVal bool) bool {
+	v, err := store.GetSetting(s.db, key)
+	if err != nil {
+		return defaultVal
+	}
+	return v == "1"
+}
+
+// handleBoolSetting handles POST {"enabled":bool} for per-account feature toggles.
+func (s *Server) handleBoolSetting(w http.ResponseWriter, r *http.Request, keyPrefix, logSuffix string) {
+	vid := r.PathValue("vid")
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("请求体不是 JSON"))
+		return
+	}
+	if s.loadAccount(w, vid) == nil {
+		return
+	}
+	v, state := "0", "关闭"
+	if body.Enabled {
+		v, state = "1", "开启"
+	}
+	if err := store.SetSetting(s.db, keyPrefix+vid, v); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.logf("info", "reading", vid, logSuffix, state)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": body.Enabled})
+}
+
+// startPeriodic runs fn on a fixed interval (with optional initialDelay) until ctx or s.ctx cancels.
+func (s *Server) startPeriodic(ctx context.Context, initialDelay, interval time.Duration, fn func(context.Context)) {
+	runCtx, cancel := context.WithCancel(s.ctx)
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		defer cancel()
+		go func() {
+			select {
+			case <-ctx.Done():
+				cancel()
+			case <-runCtx.Done():
+			}
+		}()
+		if initialDelay > 0 {
+			timer := time.NewTimer(initialDelay)
+			select {
+			case <-runCtx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+			fn(runCtx)
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-ticker.C:
+				fn(runCtx)
+			}
+		}
+	}()
+}
+
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
+
 func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 	if err := s.db.PingContext(r.Context()); err != nil {
 		writeErr(w, http.StatusServiceUnavailable, errors.New("数据库不可用"))
@@ -318,16 +478,9 @@ type accountView struct {
 
 func toView(c *store.Credential) accountView {
 	return accountView{
-		Name:             c.Name,
-		Avatar:           c.Avatar,
-		UserVid:          c.UserVid,
-		ProfileUpdatedAt: c.ProfileUpdatedAt,
-		Remark:           c.Remark,
-		Vid:              c.Vid,
-		DeviceID:         c.DeviceID,
-		HasAccessToken:   c.AccessToken != "",
-		RotatedAt:        c.RotatedAt.Unix(),
-		CreatedAt:        c.CreatedAt.Unix(),
+		Name: c.Name, Avatar: c.Avatar, UserVid: c.UserVid, ProfileUpdatedAt: c.ProfileUpdatedAt,
+		Remark: c.Remark, Vid: c.Vid, DeviceID: c.DeviceID, HasAccessToken: c.AccessToken != "",
+		RotatedAt: c.RotatedAt.Unix(), CreatedAt: c.CreatedAt.Unix(),
 	}
 }
 
@@ -345,13 +498,14 @@ func (s *Server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	vid := r.PathValue("vid")
 	s.farmMu.Lock()
 	defer s.farmMu.Unlock()
-	if _, running := s.farms[r.PathValue("vid")]; running {
+	if _, running := s.farms[vid]; running {
 		writeErr(w, http.StatusConflict, errors.New("请先停止阅读，再删除账号"))
 		return
 	}
-	err := store.Delete(s.db, r.PathValue("vid"))
+	err := store.Delete(s.db, vid)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, err)
 		return
@@ -360,6 +514,10 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	// Evict all in-memory per-account caches so re-adding this vid starts cleanly.
+	s.client.ForgetAccount(vid)
+	s.clearChallengeBackoff(vid)
+	s.clearWeeklyBlocks(vid)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -388,37 +546,22 @@ func (s *Server) handleUpdateRemark(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
-	vid := r.PathValue("vid")
-	c, err := store.Load(s.db, vid)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, err)
+	c := s.loadAccount(w, r.PathValue("vid"))
+	if c == nil {
 		return
 	}
+	next, err := s.client.Refresh(r.Context(), toUpstream(c))
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	if _, err := s.client.Refresh(r.Context(), toUpstream(c)); err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
-	updated, err := store.Load(s.db, vid)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, toView(updated))
+	c.AccessToken, c.RefreshToken, c.DeviceID, c.RotatedAt = next.AccessToken, next.RefreshToken, next.DeviceID, time.Now()
+	writeJSON(w, http.StatusOK, toView(c))
 }
 
 func (s *Server) handleAccountToken(w http.ResponseWriter, r *http.Request) {
-	vid := r.PathValue("vid")
-	c, err := store.Load(s.db, vid)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusNotFound, err)
-		return
-	}
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+	c := s.loadAccount(w, r.PathValue("vid"))
+	if c == nil {
 		return
 	}
 	maxAge := 24 * time.Hour
@@ -428,14 +571,12 @@ func (s *Server) handleAccountToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Query().Get("force") == "1" || time.Since(c.RotatedAt) > maxAge {
-		if _, err := s.client.Refresh(r.Context(), toUpstream(c)); err != nil {
+		next, err := s.client.Refresh(r.Context(), toUpstream(c))
+		if err != nil {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
-		if c, err = store.Load(s.db, vid); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
+		c.AccessToken, c.RotatedAt = next.AccessToken, time.Now()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"access_token": c.AccessToken,
@@ -449,13 +590,16 @@ func (s *Server) handleAccountToken(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStartLogin(w http.ResponseWriter, r *http.Request) {
 	id, err := s.logins.start()
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		status := http.StatusInternalServerError
+		if errors.Is(err, errTooManyLogins) {
+			status = http.StatusTooManyRequests
+		}
+		writeErr(w, status, err)
 		return
 	}
-	// Wait for the QR code to be ready before responding: once the frontend has qr_url, the
-	// PNG is guaranteed to exist, and immediate failures during ticket creation are reported
-	// to the user here.
 	if err := s.logins.waitQR(r.Context(), id, 8*time.Second); err != nil {
+		// Free the background long-poll slot immediately if QR generation timed out or client aborted.
+		s.logins.cancel(id)
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
@@ -487,26 +631,21 @@ func (s *Server) handleCancelLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLoginQR(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.logins.get(r.PathValue("id"))
-	if !ok || sess.confirmURL == "" {
+	png, ok, err := s.logins.qrPNG(r.PathValue("id"))
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	png, err := qrcode.Encode(sess.confirmURL, qrcode.Medium, 360)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("content-type", "image/png")
-	w.Header().Set("cache-control", "no-store")
 	_, _ = w.Write(png)
 }
 
 func toUpstream(c *store.Credential) *upstream.Credentials {
 	return &upstream.Credentials{
-		Vid:          c.Vid,
-		AccessToken:  c.AccessToken,
-		RefreshToken: c.RefreshToken,
-		DeviceID:     c.DeviceID,
+		Vid: c.Vid, AccessToken: c.AccessToken, RefreshToken: c.RefreshToken, DeviceID: c.DeviceID,
 	}
 }
