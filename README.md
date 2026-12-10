@@ -29,14 +29,14 @@
 docker run -d --name weread-kit \
   -p 8080:8080 \
   --stop-signal SIGINT \
-  -e WEREAD_HOST=0.0.0.0 \
+  -e PERAPERA_HOST=0.0.0.0 \
   -v weread-data:/data \
   ghcr.io/27aaron/weread-kit:latest
 ```
 
 > `--stop-signal SIGINT` 让容器停止时走应用的优雅退出路径，避免超时后被强杀。
 
-容器内监听 `0.0.0.0`，能访问 8080 端口的人都可以管理账号、读取凭据。端口对局域网或公网开放时，请加上 `-e WEREAD_USERNAME=... -e WEREAD_PASSWORD=...` 启用登录；未设置密码时，程序启动会输出警告。
+容器内监听 `0.0.0.0`，能访问 8080 端口的人都可以管理账号、读取凭据。端口对局域网或公网开放时，请加上 `-e PERAPERA_USERNAME=... -e PERAPERA_PASSWORD=...` 启用登录；未设置密码时，程序启动会输出警告。
 
 仓库也自带 `compose.yaml`，克隆后直接 `docker compose up -d` 即可。
 
@@ -103,11 +103,11 @@ go build -o perapera ./cmd/perapera && ./perapera
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `WEREAD_HOST` | `127.0.0.1` | 监听地址；容器中使用 `0.0.0.0` |
-| `WEREAD_PORT` | `8080` | Web 端口 |
-| `WEREAD_DB` | `data/weread.db` | SQLite 数据库路径 |
-| `WEREAD_USERNAME` | 空 | Web 登录账号；需与密码同时设置 |
-| `WEREAD_PASSWORD` | 空 | Web 登录密码 |
+| `PERAPERA_HOST` | `127.0.0.1` | 监听地址；容器中使用 `0.0.0.0` |
+| `PERAPERA_PORT` | `8080` | Web 端口 |
+| `PERAPERA_DB` | `data/weread.db` | SQLite 数据库路径 |
+| `PERAPERA_USERNAME` | 空 | Web 登录账号；需与密码同时设置 |
+| `PERAPERA_PASSWORD` | 空 | Web 登录密码 |
 | `TZ` | 系统时区（镜像内为 `Asia/Shanghai`） | 决定每日阅读按哪个时区的时间执行 |
 
 ## 开发

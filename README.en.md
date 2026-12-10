@@ -33,14 +33,14 @@ Once running, open <http://127.0.0.1:8080>. Account data is written to `data/wer
 docker run -d --name weread-kit \
   -p 8080:8080 \
   --stop-signal SIGINT \
-  -e WEREAD_HOST=0.0.0.0 \
+  -e PERAPERA_HOST=0.0.0.0 \
   -v weread-data:/data \
   ghcr.io/27aaron/weread-kit:latest
 ```
 
 > `--stop-signal SIGINT` lets the app shut down cleanly when the container stops, instead of being killed after the timeout.
 
-The container listens on `0.0.0.0`, so anyone who can reach port 8080 can manage accounts and read credentials. If the port is open to your LAN or the internet, add `-e WEREAD_USERNAME=... -e WEREAD_PASSWORD=...` to require login. Without a password, the app prints a warning at startup.
+The container listens on `0.0.0.0`, so anyone who can reach port 8080 can manage accounts and read credentials. If the port is open to your LAN or the internet, add `-e PERAPERA_USERNAME=... -e PERAPERA_PASSWORD=...` to require login. Without a password, the app prints a warning at startup.
 
 The repository also ships a `compose.yaml`: clone it and run `docker compose up -d`.
 
@@ -107,11 +107,11 @@ Copy `.env.example` to `.env`, or set environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `WEREAD_HOST` | `127.0.0.1` | Listen address; use `0.0.0.0` in a container |
-| `WEREAD_PORT` | `8080` | Web port |
-| `WEREAD_DB` | `data/weread.db` | SQLite database path |
-| `WEREAD_USERNAME` | empty | Console login username; set together with the password |
-| `WEREAD_PASSWORD` | empty | Console login password |
+| `PERAPERA_HOST` | `127.0.0.1` | Listen address; use `0.0.0.0` in a container |
+| `PERAPERA_PORT` | `8080` | Web port |
+| `PERAPERA_DB` | `data/weread.db` | SQLite database path |
+| `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
+| `PERAPERA_PASSWORD` | empty | Console login password |
 | `TZ` | system time zone (`Asia/Shanghai` in the image) | Time zone used for the daily schedule |
 
 ## Development
