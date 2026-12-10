@@ -1,4 +1,4 @@
-package weread
+package upstream
 
 import (
 	"testing"

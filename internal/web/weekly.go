@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // weeklyClaimPrefKey 是账号奖励预约在 weread_setting 的键前缀,
@@ -24,7 +24,7 @@ const weeklyClaimPrefKey = "weekly_claim_pref:"
 // GET /api/accounts/{vid}/weekly
 func (s *Server) handleWeeklyRewards(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	data, c, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, c, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.WeeklyExchange(r.Context(), creds, 0, 0, 0)
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func (s *Server) handleWeeklyRewards(w http.ResponseWriter, r *http.Request) {
 // GET /api/accounts/{vid}/balance
 func (s *Server) handleAccountBalance(w http.ResponseWriter, r *http.Request) {
 	vid := r.PathValue("vid")
-	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.PayBalance(r.Context(), creds)
 	})
 	if err != nil {
@@ -81,11 +81,11 @@ func (s *Server) handleWeeklyClaim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("请求体不是 JSON"))
 		return
 	}
-	if body.AwardLevelID <= 0 || (body.ChoiceType != weread.AwardChoiceCard && body.ChoiceType != weread.AwardChoiceBookCoin) {
+	if body.AwardLevelID <= 0 || (body.ChoiceType != upstream.AwardChoiceCard && body.ChoiceType != upstream.AwardChoiceBookCoin) {
 		writeErr(w, http.StatusBadRequest, errors.New("参数无效:需要 award_level_id 与 choice_type(1=体验卡,2=书币)"))
 		return
 	}
-	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(r.Context(), vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.WeeklyExchange(r.Context(), creds, body.AwardLevelID, body.ChoiceType, 1)
 	})
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Server) handleWeeklyPref(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("请求体不是 JSON"))
 		return
 	}
-	if body.AwardLevelID <= 0 || (body.ChoiceType != weread.AwardChoiceCard && body.ChoiceType != weread.AwardChoiceBookCoin) {
+	if body.AwardLevelID <= 0 || (body.ChoiceType != upstream.AwardChoiceCard && body.ChoiceType != upstream.AwardChoiceBookCoin) {
 		writeErr(w, http.StatusBadRequest, errors.New("参数无效:需要 award_level_id 与 choice_type(1=体验卡,2=书币)"))
 		return
 	}
@@ -194,18 +194,18 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 		if len(prefs) == 0 {
 			continue
 		}
-		data, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+		data, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 			return s.client.WeeklyExchange(ctx, creds, 0, 0, 0)
 		})
 		if err != nil {
 			continue // 查询失败(凭据失效等)静默跳过,下轮再试
 		}
-		var rw weread.WeeklyRewards
+		var rw upstream.WeeklyRewards
 		if json.Unmarshal(data, &rw) != nil {
 			continue
 		}
 		for _, a := range slices.Concat(rw.ReadtimeAwards, rw.ReaddayAwards, rw.ReadgoalAwards) {
-			if a.AwardStatus != weread.AwardStatusClaimable {
+			if a.AwardStatus != upstream.AwardStatusClaimable {
 				continue
 			}
 			// 本周已被官方拒绝过的档位直接跳过:仅日志去重挡不住注定失败的请求,
@@ -217,10 +217,10 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 			if !ok {
 				continue
 			}
-			if _, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+			if _, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 				return s.client.WeeklyExchange(ctx, creds, a.AwardLevelID, choice, 1)
 			}); err != nil {
-				if errors.Is(err, weread.ErrAwardChoiceRejected) {
+				if errors.Is(err, upstream.ErrAwardChoiceRejected) {
 					// 官方拒绝该档位的奖品选择(如墨水屏会话领 7 天书币,issue #102):
 					// 标记本周已拒,后续轮次在领取前即被 weeklyBlocked 拦下,等待下周窗口重置。
 					s.markWeeklyBlocked(acc.Vid, a.AwardLevelID)
@@ -234,8 +234,8 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 			}
 			logMsg := fmt.Sprintf("自动领取周阅读奖励:%s → %s", a.AwardLevelDesc, weeklyChoiceName(choice))
 			// 领的是书币时顺手带当前余额,方便对账;查询失败不影响领取日志。
-			if choice == weread.AwardChoiceBookCoin {
-				if bal, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+			if choice == upstream.AwardChoiceBookCoin {
+				if bal, _, err := s.weeklyCall(ctx, acc.Vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 					return s.client.PayBalance(ctx, creds)
 				}); err == nil {
 					var b struct {
@@ -253,7 +253,7 @@ func (s *Server) autoClaimOnce(ctx context.Context) {
 }
 
 func weeklyChoiceName(choice int) string {
-	if choice == weread.AwardChoiceCard {
+	if choice == upstream.AwardChoiceCard {
 		return "体验卡"
 	}
 	return "书币"
@@ -289,14 +289,14 @@ func fmtCoin(v float64) string {
 
 // weeklyCall 加载账号凭据执行 op;会话过期时自动续期、落库并重试一次。
 // 返回原始响应与加载到的账号(含详情缓存,供计算无限卡剩余状态)。
-func (s *Server) weeklyCall(ctx context.Context, vid string, op func(*weread.Credentials) (json.RawMessage, error)) (json.RawMessage, *store.Credential, error) {
+func (s *Server) weeklyCall(ctx context.Context, vid string, op func(*upstream.Credentials) (json.RawMessage, error)) (json.RawMessage, *store.Credential, error) {
 	c, err := store.Load(s.db, vid)
 	if err != nil {
 		return nil, nil, err
 	}
-	creds := toWeread(c)
+	creds := toUpstream(c)
 	data, err := op(creds)
-	if errors.Is(err, weread.ErrSessionExpired) {
+	if errors.Is(err, upstream.ErrSessionExpired) {
 		// 续期结果由 client.OnRefresh 落库。
 		next, rerr := s.client.Refresh(ctx, creds)
 		if rerr != nil {
@@ -320,13 +320,13 @@ func (s *Server) weeklyRewardSummary(vid string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	data, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	data, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.WeeklyExchange(ctx, creds, 0, 0, 0)
 	})
 	if err != nil {
 		return ""
 	}
-	var rw weread.WeeklyRewards
+	var rw upstream.WeeklyRewards
 	if json.Unmarshal(data, &rw) != nil {
 		return ""
 	}
@@ -345,16 +345,16 @@ func (s *Server) weeklyRewardSummary(vid string) string {
 		}
 		name := weeklyChoiceName(choice)
 		switch {
-		case num > 0 && choice == weread.AwardChoiceCard:
+		case num > 0 && choice == upstream.AwardChoiceCard:
 			name = fmt.Sprintf("体验卡 %d 天", num)
 		case num > 0:
 			name = fmt.Sprintf("书币 %d 个", num)
 		}
 		var state string
 		switch a.AwardStatus {
-		case weread.AwardStatusClaimed:
+		case upstream.AwardStatusClaimed:
 			state = "已领取"
-		case weread.AwardStatusClaimable:
+		case upstream.AwardStatusClaimable:
 			state = "达成,将自动领取"
 		default:
 			state = a.AwardStatusDesc

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // actAutoClaimKey 是「自动领取体验卡活动」开关在 weread_setting 的键前缀,值为 "1"/"0"。
@@ -93,7 +93,7 @@ func (s *Server) claimSendInfiniteOnce(ctx context.Context) {
 		if !s.actAutoClaimOn(acc.Vid) {
 			continue
 		}
-		for _, act := range weread.SendInfiniteActivities {
+		for _, act := range upstream.SendInfiniteActivities {
 			if ctx.Err() != nil {
 				return
 			}
@@ -103,9 +103,9 @@ func (s *Server) claimSendInfiniteOnce(ctx context.Context) {
 }
 
 // claimSendInfiniteFor 处理单个账号的单个活动:查询(带续期)→ 可领则领取。
-func (s *Server) claimSendInfiniteFor(ctx context.Context, vid string, act weread.SendInfiniteActivity) {
-	var state weread.SendInfiniteState
-	if _, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+func (s *Server) claimSendInfiniteFor(ctx context.Context, vid string, act upstream.SendInfiniteActivity) {
+	var state upstream.SendInfiniteState
+	if _, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		st, err := s.client.SendInfiniteQuery(ctx, creds, act)
 		if err != nil {
 			return nil, err
@@ -119,7 +119,7 @@ func (s *Server) claimSendInfiniteFor(ctx context.Context, vid string, act werea
 	if !state.Claimable() {
 		return
 	}
-	if _, _, err := s.weeklyCall(ctx, vid, func(creds *weread.Credentials) (json.RawMessage, error) {
+	if _, _, err := s.weeklyCall(ctx, vid, func(creds *upstream.Credentials) (json.RawMessage, error) {
 		return s.client.SendInfiniteReceive(ctx, creds, act)
 	}); err != nil {
 		s.logf("warn", "reading", vid, "体验卡活动(%s)领取失败: %v", act.Name, err)

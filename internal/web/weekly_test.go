@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 // newBalanceServer 构造桩化官方接口的最小 Server,按请求路径分支返回。
@@ -25,7 +25,7 @@ func newBalanceServer(t *testing.T, respond func(path string) *http.Response) *S
 	if err := store.Save(db, &store.Credential{Vid: "v1", RefreshToken: "rt", DeviceID: "dev", AccessToken: "tok"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = stubTransport(func(r *http.Request) (*http.Response, error) {
 		return respond(r.URL.Path), nil
 	})
@@ -98,7 +98,7 @@ func TestAutoClaimSuppressesRejectedChoice(t *testing.T) {
 	}
 
 	claims := 0
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = stubTransport(func(r *http.Request) (*http.Response, error) {
 		var body struct {
 			IsExchangeAward int `json:"isExchangeAward"`

@@ -1,6 +1,6 @@
 // 周阅读奖励:阅读时长/天数折算成积分,可兑换体验卡天数或书币。
 // weekly/exchange 同一端点承载查询与领取,靠 isExchangeAward 参数区分。
-package weread
+package upstream
 
 import (
 	"context"

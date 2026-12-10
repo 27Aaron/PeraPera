@@ -1,6 +1,6 @@
 // 官方阅读挑战:进度查询、可参与列表与免费挑战报名。
 // challengeId 是字符串;免费挑战(如 21 天)不在 list 里,报名用固定 ID 直调 join。
-package weread
+package upstream
 
 import (
 	"context"

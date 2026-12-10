@@ -1,6 +1,6 @@
 // 体验卡活动:官方通过 /act/sendinfinite 不定期赠送体验卡天数(如热门书单、飙升榜)。
 // 查询与领取共用一个端点,靠 cmd 区分;各活动的参数组合不同,见活动注册表。
-package weread
+package upstream
 
 import (
 	"context"

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 func saveProfile(db *sql.DB, accountVid string, raw json.RawMessage) error {
@@ -47,10 +47,10 @@ func saveProfile(db *sql.DB, accountVid string, raw json.RawMessage) error {
 	return store.UpdateProfile(db, vid, user.Name, user.Avatar, vid)
 }
 
-func syncProfile(ctx context.Context, db *sql.DB, client *weread.Client, c *store.Credential) error {
+func syncProfile(ctx context.Context, db *sql.DB, client *upstream.Client, c *store.Credential) error {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	creds := toWeread(c)
+	creds := toUpstream(c)
 	bridge := func() (string, error) {
 		cookie, err := client.WebCookie(ctx, creds)
 		if err != nil {
@@ -68,7 +68,7 @@ func syncProfile(ctx context.Context, db *sql.DB, client *weread.Client, c *stor
 		return nil
 	}
 	cookie, err := bridge()
-	if errors.Is(err, weread.ErrSessionExpired) {
+	if errors.Is(err, upstream.ErrSessionExpired) {
 		if err = refresh(); err == nil {
 			cookie, err = bridge()
 		}
@@ -77,7 +77,7 @@ func syncProfile(ctx context.Context, db *sql.DB, client *weread.Client, c *stor
 		return err
 	}
 	raw, err := client.WebUserInfo(ctx, cookie, c.Vid)
-	if errors.Is(err, weread.ErrSessionExpired) {
+	if errors.Is(err, upstream.ErrSessionExpired) {
 		if err = refresh(); err == nil {
 			cookie, err = bridge()
 			if err == nil {

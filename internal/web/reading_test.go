@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 func TestStartFarmStopsWhenInitialStateCannotBeSaved(t *testing.T) {
@@ -23,7 +23,7 @@ func TestStartFarmStopsWhenInitialStateCannotBeSaved(t *testing.T) {
 	db.Close()
 
 	s := &Server{db: db, ctx: context.Background(), farms: map[string]*farmSessionHandle{}}
-	err = s.startFarm("v1", weread.FarmTask{BookID: "book", Total: 2}, &weread.Credentials{Vid: "v1"})
+	err = s.startFarm("v1", upstream.FarmTask{BookID: "book", Total: 2}, &upstream.Credentials{Vid: "v1"})
 	if err == nil {
 		t.Fatal("startFarm succeeded despite state persistence failure")
 	}
@@ -94,7 +94,7 @@ func newReadingServer(t *testing.T, transport stubTransport) *Server {
 	if err := store.Save(db, &store.Credential{Vid: "v1", RefreshToken: "rt", DeviceID: "dev", AccessToken: "tok"}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	client.HTTP.Transport = transport
 	return &Server{db: db, client: client, ctx: context.Background(), farms: map[string]*farmSessionHandle{}}
 }

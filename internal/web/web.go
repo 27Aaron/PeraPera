@@ -19,7 +19,7 @@ import (
 	"github.com/skip2/go-qrcode"
 
 	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/weread"
+	"github.com/27Aaron/weread-kit/internal/upstream"
 )
 
 //go:embed static
@@ -28,7 +28,7 @@ var staticFiles embed.FS
 // Server 是 Web UI 的 HTTP 服务。
 type Server struct {
 	db                 *sql.DB
-	client             *weread.Client
+	client             *upstream.Client
 	logins             *loginManager
 	username, password string
 	sessionKey         []byte
@@ -52,7 +52,7 @@ type Server struct {
 }
 
 func New(db *sql.DB) *Server {
-	client := weread.NewClient()
+	client := upstream.NewClient()
 	ctx, cancel := context.WithCancel(context.Background())
 	key, err := loadOrCreateSessionKey(db)
 	if err != nil {
@@ -65,7 +65,7 @@ func New(db *sql.DB) *Server {
 
 // persistRefreshed 是所有凭据刷新的唯一落库点:无论刷新发生在阅读会话、详情采集
 // 还是奖励领取中,轮换出的 refreshToken 都立即写库,进程随后崩溃也不会丢会话。
-func (s *Server) persistRefreshed(next *weread.Credentials) {
+func (s *Server) persistRefreshed(next *upstream.Credentials) {
 	if err := store.UpdateTokens(s.db, next.Vid, next.AccessToken, next.RefreshToken, next.DeviceID); err != nil {
 		s.logf("error", "auth", next.Vid, "续期凭据落库失败: %v", err)
 		return
@@ -390,7 +390,7 @@ func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	if _, err := s.client.Refresh(r.Context(), toWeread(c)); err != nil {
+	if _, err := s.client.Refresh(r.Context(), toUpstream(c)); err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
 	}
@@ -420,7 +420,7 @@ func (s *Server) handleAccountToken(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Query().Get("force") == "1" || time.Since(c.RotatedAt) > maxAge {
-		if _, err := s.client.Refresh(r.Context(), toWeread(c)); err != nil {
+		if _, err := s.client.Refresh(r.Context(), toUpstream(c)); err != nil {
 			writeErr(w, http.StatusBadGateway, err)
 			return
 		}
@@ -493,8 +493,8 @@ func (s *Server) handleLoginQR(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(png)
 }
 
-func toWeread(c *store.Credential) *weread.Credentials {
-	return &weread.Credentials{
+func toUpstream(c *store.Credential) *upstream.Credentials {
+	return &upstream.Credentials{
 		Vid:          c.Vid,
 		AccessToken:  c.AccessToken,
 		RefreshToken: c.RefreshToken,
