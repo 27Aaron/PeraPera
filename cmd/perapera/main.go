@@ -1,4 +1,4 @@
-// weread-kit 启动本地 Web 服务,承载账号管理与阅读挑战调度。
+// perapera 启动本地 Web 服务,承载账号管理与阅读挑战调度。
 // 所有操作均通过浏览器界面完成,配置经环境变量注入。
 package main
 
@@ -69,7 +69,7 @@ func main() {
 		_ = srv.Shutdown(shutdownCtx)
 		close(shutdownDone)
 	}()
-	fmt.Printf("weread-kit Web UI: http://%s\n", addr)
+	fmt.Printf("perapera Web UI: http://%s\n", addr)
 	listenErr := srv.ListenAndServe()
 	serverFailed := listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed)
 	if serverFailed {

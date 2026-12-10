@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -ldflags="-s -w" -o /weread-kit ./cmd/weread-kit
+    go build -trimpath -ldflags="-s -w" -o /perapera ./cmd/perapera
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates wget tzdata su-exec \
@@ -18,7 +18,7 @@ RUN apk add --no-cache ca-certificates wget tzdata su-exec \
     && adduser -S -D -H -u 10001 -G weread weread \
     && mkdir -p /data \
     && chown weread:weread /data
-COPY --from=build /weread-kit /usr/local/bin/weread-kit
+COPY --from=build /perapera /usr/local/bin/perapera
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ENV WEREAD_HOST=0.0.0.0 WEREAD_DB=/data/weread.db TZ=Asia/Shanghai
 EXPOSE 8080
@@ -26,4 +26,4 @@ VOLUME ["/data"]
 STOPSIGNAL SIGINT
 # 初始化挂载目录后立即降权，应用本身始终以非 root 用户运行。
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["/usr/local/bin/weread-kit"]
+CMD ["/usr/local/bin/perapera"]
