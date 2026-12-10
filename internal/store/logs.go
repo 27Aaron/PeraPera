@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Two limits: age-based eviction plus a hard row cap as a fallback.
 const (
 	LogRetentionDays = 30
 	LogMaxRows       = 20000
@@ -18,7 +17,7 @@ type LogEntry struct {
 	Level   string `json:"level"`
 	Source  string `json:"source"`
 	Vid     string `json:"vid"`
-	Name    string `json:"name"` // Account nickname, joined from the account table at query time for display
+	Name    string `json:"name"`
 	Message string `json:"message"`
 }
 
@@ -33,6 +32,7 @@ CREATE TABLE IF NOT EXISTS perapera_log (
 );
 CREATE INDEX IF NOT EXISTS idx_perapera_log_ts ON perapera_log (ts DESC);
 CREATE INDEX IF NOT EXISTS idx_perapera_log_vid_id ON perapera_log (vid, id DESC);
+CREATE INDEX IF NOT EXISTS idx_perapera_log_level_id ON perapera_log (level, id DESC);
 `
 
 // AddLog writes one log entry on a best-effort basis; a failure does not affect the main flow.
@@ -40,23 +40,16 @@ func AddLog(db *sql.DB, level, source, vid, message string) {
 	if message == "" {
 		return
 	}
-	switch level {
-	case "warn", "error":
-	default:
+	if level != "warn" && level != "error" {
 		level = "info"
 	}
-	res, err := db.Exec(`
-		INSERT INTO perapera_log (ts, level, source, vid, message)
-		VALUES (?, ?, ?, ?, ?)`,
+	res, err := db.Exec(`INSERT INTO perapera_log (ts, level, source, vid, message) VALUES (?, ?, ?, ?, ?)`,
 		time.Now().Unix(), level, source, vid, message)
 	if err != nil {
 		return
 	}
-	// Check eviction only every few inserts to avoid cleaning too often.
 	if id, err := res.LastInsertId(); err == nil && id%32 == 0 {
 		_, _ = db.Exec(`DELETE FROM perapera_log WHERE ts < ?`, time.Now().AddDate(0, 0, -LogRetentionDays).Unix())
-		// Locate the boundary past the Nth row by primary key, so a NOT IN subquery does not
-		// materialize twenty thousand IDs.
 		_, _ = db.Exec(`DELETE FROM perapera_log WHERE id <= (SELECT id FROM perapera_log ORDER BY id DESC LIMIT 1 OFFSET ?)`, LogMaxRows)
 	}
 }
@@ -66,7 +59,6 @@ func ListLogs(db *sql.DB, vid, level string, limit int) ([]*LogEntry, error) {
 	if limit <= 0 || limit > LogMaxRows {
 		limit = 200
 	}
-	// Prefer the remark as the display name, falling back to the nickname.
 	query := `SELECT l.id, l.ts, l.level, l.source, l.vid, COALESCE(NULLIF(a.remark, ''), a.name, '') AS name, l.message
 		FROM perapera_log l
 		LEFT JOIN perapera_account a ON a.vid = l.vid

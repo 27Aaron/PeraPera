@@ -1,5 +1,4 @@
-// Persistence for push channel configs: one fixed row per channel type, read and written by
-// type, supporting broadcast across several channels at once.
+// Persistence for push channel configs: one row per channel type.
 package store
 
 import (
@@ -8,13 +7,10 @@ import (
 	"time"
 )
 
-// PushChannel is the configuration of a single push channel.
 type PushChannel struct {
 	Type    string `json:"type"`
 	Enabled bool   `json:"enabled"`
-	// Params is the channel's JSON parameter string (fields differ per channel); the caller
-	// validates it before saving.
-	Params string `json:"params"`
+	Params  string `json:"params"`
 }
 
 const pushSchema = `
@@ -52,12 +48,10 @@ func queryPushChannels(db *sql.DB, query string) ([]*PushChannel, error) {
 	return out, rows.Err()
 }
 
-// GetPushChannel reads a single channel config; it returns ErrNotFound when none was ever saved.
 func GetPushChannel(db *sql.DB, chType string) (*PushChannel, error) {
-	row := db.QueryRow(`SELECT type, enabled, params FROM perapera_push_channel WHERE type = ?`, chType)
 	c := &PushChannel{Type: chType}
 	var enabled int
-	err := row.Scan(&c.Type, &enabled, &c.Params)
+	err := db.QueryRow(`SELECT type, enabled, params FROM perapera_push_channel WHERE type = ?`, chType).Scan(&c.Type, &enabled, &c.Params)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -68,14 +62,8 @@ func GetPushChannel(db *sql.DB, chType string) (*PushChannel, error) {
 	return c, nil
 }
 
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-// SavePushChannel saves a channel config and stays compatible with early tables that had an id column.
+// SavePushChannel saves a channel config using UPDATE-then-INSERT inside a transaction to stay
+// compatible with legacy tables that used an id primary key without a UNIQUE index on type.
 func SavePushChannel(db *sql.DB, c *PushChannel) error {
 	if c.Type == "" {
 		return errors.New("渠道类型不能为空")
@@ -85,7 +73,7 @@ func SavePushChannel(db *sql.DB, c *PushChannel) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE perapera_push_channel SET enabled = ?, params = ? WHERE type = ?`, boolToInt(c.Enabled), c.Params, c.Type)
+	res, err := tx.Exec(`UPDATE perapera_push_channel SET enabled = ?, params = ? WHERE type = ?`, c.Enabled, c.Params, c.Type)
 	if err != nil {
 		return err
 	}
@@ -94,7 +82,8 @@ func SavePushChannel(db *sql.DB, c *PushChannel) error {
 		return err
 	}
 	if n == 0 {
-		if _, err = tx.Exec(`INSERT INTO perapera_push_channel (type, enabled, params, created_at) VALUES (?, ?, ?, ?)`, c.Type, boolToInt(c.Enabled), c.Params, time.Now().Unix()); err != nil {
+		if _, err = tx.Exec(`INSERT INTO perapera_push_channel (type, enabled, params, created_at) VALUES (?, ?, ?, ?)`,
+			c.Type, c.Enabled, c.Params, time.Now().Unix()); err != nil {
 			return err
 		}
 	}
