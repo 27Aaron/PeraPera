@@ -1,36 +1,22 @@
-/* ---------- Design tokens ---------- */
 :root {
   color-scheme: light;
   --bg: #f4f3ee;
-  /* Page: warm paper tone; white cards float one step brighter instead of relying on borders */
   --surface: #ffffff;
   --surface-2: #ece9df;
-  /* Small blocks inside cards, secondary buttons */
   --chrome: #ece9df;
-  /* Sidebar: one step darker than the page to separate it from content */
   --text: #1f1e1b;
   --text-dim: #6c665e;
-  /* Secondary text: about 4.7:1 on the sidebar, 5.7:1 on cards */
   --border: color-mix(in srgb, var(--text) 10%, transparent);
-  /* Divider: one translucent line that does not intensify on other surfaces */
   --border-strong: #877f73;
-  /* Input border: about 3.2:1 on the sidebar (WCAG 1.4.11) */
   --accent: #a14f32;
-  /* Terracotta. The palette's #c15f3c darkened in hue so small text and white button text clear 4.5:1 */
   --accent-strong: #8f462d;
   --accent-soft: #f4eae6;
   --on-accent: #ffffff;
   --ok: #556e49;
-  /* Green, yellow, and red use the palette's hues, darkened enough for small text */
   --warn: #81621d;
   --err: #ae4538;
-  --radius-sm: 12px;
-  --radius: 16px;
-  --radius-block: 20px;
-  --radius-card: 28px;
   --shadow: 0 1px 2px rgba(31, 30, 27, 0.05), 0 10px 28px rgba(31, 30, 27, 0.06);
   --shadow-float: 0 12px 40px rgba(31, 30, 27, 0.16);
-  /* Overlays blur only what is beneath them and add a light tint. No extra highlight. */
   --glass: color-mix(in srgb, #f7f4ee 72%, transparent);
   --glass-line: color-mix(in srgb, #1f1e1b 10%, transparent);
   --glass-blur: blur(36px) saturate(1.5);
@@ -41,20 +27,16 @@
   --font-serif: var(--font-sans);
   --font-mono: var(--font-sans);
 }
-
 html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #121212;
-  /* Darkest surface; only lighten upward, since a darker inset in dark mode looks like a hole */
   --surface: #1f1e1b;
   --surface-2: #2a2824;
   --chrome: #191919;
   --text: #f4f3ee;
   --text-dim: #a79b8b;
-  /* Secondary text: about 6.1:1 on cards, meeting WCAG AA */
   --border: color-mix(in srgb, var(--text) 12%, transparent);
   --border-strong: #817569;
-  /* Input border: about 3.3:1 on one-step-lighter blocks (WCAG 1.4.11) */
   --accent: #de7356;
   --accent-strong: #e2856b;
   --accent-soft: #322621;
@@ -62,7 +44,6 @@ html[data-theme="dark"] {
   --ok: #9caf88;
   --warn: #d8b86a;
   --err: #dc7568;
-  /* Palette red slightly lightened; still clears 4.5:1 on one-step-lighter blocks */
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.28);
   --shadow-float: 0 16px 44px rgba(0, 0, 0, 0.46);
   --glass: color-mix(in srgb, #141210 68%, transparent);
@@ -72,24 +53,10 @@ html[data-theme="dark"] {
   --scroll-thumb: color-mix(in srgb, var(--text-dim) 48%, transparent);
   --scroll-thumb-hover: var(--accent);
 }
-
-/* Font missed its deadline: switch the whole page to system fonts and do not swap back later. */
-html.font-fallback {
-  --font-sans: system-ui, sans-serif;
-}
-
-/* ---------- Base reset ---------- */
-*,
-*::before,
-*::after {
+html.font-fallback { --font-sans: system-ui, sans-serif; }
+*, *::before, *::after {
   box-sizing: border-box;
 }
-
-html {
-  /* Paint the root too. With only body painted, a theme switch briefly exposes the browser's default canvas. */
-  background: var(--bg);
-}
-
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -98,19 +65,11 @@ body {
   color: var(--text);
   background: var(--bg);
 }
-
-button,
-input,
-select {
+button, input, select {
   font: inherit;
   color: inherit;
 }
-
-button {
-  cursor: pointer;
-}
-
-/* Keyboard users skip the sidebar and jump to main content; off-screen normally, visible on focus. */
+button { cursor: pointer; }
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -123,55 +82,18 @@ button {
   font-size: 13px;
   box-shadow: var(--shadow);
 }
-
-.skip-link:focus {
-  position: fixed;
-  top: 10px;
-  left: 10px;
-}
-
-main:focus {
-  outline: none;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible {
+.skip-link:focus { position: fixed; top: 10px; left: 10px; }
+main:focus { outline: none; }
+button:disabled { opacity: 0.5; cursor: wait; }
+a { color: inherit; text-decoration: none; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
-.hidden {
-  display: none !important;
-}
-
-::placeholder {
-  color: var(--text-dim);
-  opacity: 0.75;
-}
-
-/* Custom scrollbars: one visual style shared by all scrollable areas */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
-}
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
+.hidden { display: none !important; }
+::placeholder { color: var(--text-dim); opacity: 0.75; }
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border: 2px solid transparent;
@@ -179,21 +101,9 @@ select:focus-visible {
   background-clip: padding-box;
   transition: background-color 160ms ease;
 }
-
-::-webkit-scrollbar-track {
-  background: var(--scroll-track);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scroll-thumb-hover);
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* ---------- Sidebar ---------- */
+::-webkit-scrollbar-track { background: var(--scroll-track); }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -201,41 +111,28 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   background: var(--chrome);
-  /* Separate from the page by background color. A 1px vertical line looks like a cut in dark mode. */
   padding: 28px 16px 20px;
 }
-
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 0 8px;
 }
-
 .brand-mark {
   display: block;
   width: 40px;
   height: 40px;
   border-radius: 10px 10px 10px 3px;
 }
-
-.brand-text {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-}
-
+.brand-text { font-size: 18px; font-weight: 600; letter-spacing: -0.5px; }
 .nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-top: 30px;
 }
-
-.nav-short {
-  display: none;
-}
-
+.nav-short { display: none; }
 .nav-item {
   display: flex;
   align-items: center;
@@ -245,21 +142,9 @@ select:focus-visible {
   color: var(--text-dim);
   font-size: 13px;
   font-weight: 550;
-  transition: background 0.15s, color 0.15s;
 }
-
-.nav-item:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text);
-}
-
-.nav-item.active {
-  position: relative;
-  background: var(--surface);
-  color: var(--accent);
-}
-
-/* Accent bar on the active item's left edge; selection is marked instead of filling the whole row. */
+.nav-item:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.nav-item.active { position: relative; background: var(--surface); color: var(--accent); }
 .nav-item.active::before {
   content: "";
   position: absolute;
@@ -271,12 +156,6 @@ select:focus-visible {
   border-radius: 999px;
   background: var(--accent);
 }
-
-/* Nav toggle shown only on narrow screens; hidden on desktop */
-.nav-toggle {
-  display: none;
-}
-
 .nav-icon {
   width: 18px;
   height: 18px;
@@ -285,18 +164,8 @@ select:focus-visible {
   justify-content: center;
   flex-shrink: 0;
 }
-
-.nav-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.sidebar-foot {
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
-
+.nav-icon svg { width: 100%; height: 100%; }
+.sidebar-foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: 14px; }
 .theme-toggle {
   width: 100%;
   display: flex;
@@ -309,69 +178,34 @@ select:focus-visible {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-dim);
   font-size: 12px;
-  transition: color 0.15s, background 0.15s;
 }
-
-.theme-toggle:hover {
-  color: var(--accent);
-  background: var(--surface);
-}
-
-/* ---------- Main area ---------- */
+.theme-toggle:hover { color: var(--accent); background: var(--surface); }
 .workspace {
   margin-left: 216px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
-
-main {
-  flex: 1;
-  max-width: 1080px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 24px 36px;
-}
-
-.view.hidden {
-  display: none;
-}
-
-.view {
+main { flex: 1; width: 100%; margin: 0 auto; }
+.view.hidden { display: none; }
+.view { width: 100%; }
+.view > .panel, .view > .banner {
   width: 100%;
 }
-
-/* All pages share the same content axis so panels align exactly with page titles */
-.view>.panel,
-.view>.banner {
-  width: 100%;
-}
-
-/* ---------- Page header (site-wide template: fixed title position) ---------- */
 .page-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  height: 44px;
   margin-bottom: 20px;
 }
-
 .page-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 24px;
   font-weight: 600;
   line-height: 32px;
-  letter-spacing: 0.2px;
 }
-
-
-.page-actions {
-  display: flex;
-  gap: 10px;
-}
-
+.page-actions { display: flex; }
 .field {
   display: flex;
   align-items: center;
@@ -379,46 +213,19 @@ main {
   font-size: 12px;
   color: var(--text-dim);
 }
-
-/* ---------- Panels and shared components ---------- */
-.panel {
-  background: var(--surface);
-  border: 0;
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-
+.panel { background: var(--surface); border: 0; overflow: hidden; }
 .panel-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 20px;
   border-bottom: 1px solid var(--border);
   background: transparent;
 }
-
-.panel-title {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.panel-title b {
-  color: var(--accent);
-}
-
-/* Supporting note on the right of a panel bar (e.g. "read 1 hour this week"); numbers use the accent color. */
-.panel-note {
-  font-size: 13px;
-  color: var(--text-dim);
-}
-
-.panel-note b {
-  color: var(--accent);
-  font-weight: 600;
-}
-
+.panel-title { font-size: 13px; font-weight: 600; }
+.panel-title b { color: var(--accent); }
+.panel-note { font-size: 13px; color: var(--text-dim); }
+.panel-note b { color: var(--accent); font-weight: 600; }
 .panel-foot {
   display: flex;
   align-items: center;
@@ -431,39 +238,17 @@ main {
   color: var(--text-dim);
   flex-shrink: 0;
 }
-
-.ops-between {
-  justify-content: space-between;
-}
-
-/* Separate the reading actions from the book list and balance the bottom whitespace */
-#challenge-panel>.panel-foot {
-  margin-top: 0;
-}
-
-#challenge-panel {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 190px);
-}
-
-#challenge-panel .book-grid {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-}
-
+.ops-between { justify-content: space-between; }
+#challenge-panel > .panel-foot { margin-top: 0; }
+#challenge-panel { display: flex; flex-direction: column; }
+#challenge-panel .book-grid { min-height: 0; }
 .ops {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-
-.dim {
-  color: var(--text-dim);
-}
-
+.dim { color: var(--text-dim); }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -472,53 +257,23 @@ main {
   height: 34px;
   padding: 0 16px;
   border: 0;
-  border-radius: 999px;
   background: var(--surface-2);
   color: var(--text);
   font-size: 13px;
   font-weight: 550;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-
-.btn:hover {
-  background: color-mix(in srgb, var(--text) 8%, var(--surface-2));
-  color: var(--text);
-}
-
-.btn.primary {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
+.btn:hover { background: color-mix(in srgb, var(--text) 8%, var(--surface-2)); color: var(--text); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.primary:hover {
   background: var(--accent-strong);
   color: var(--on-accent);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 32%, transparent);
 }
-
-.btn.danger {
-  color: var(--err);
-}
-
-.btn.danger:hover {
-  background: color-mix(in srgb, var(--err) 12%, var(--surface-2));
-  color: var(--err);
-}
-
-.btn.block {
-  width: 100%;
-}
-
-/* Async button: disabled with a spinner; keep the label in place to avoid width changes */
-.btn.loading {
-  position: relative;
-  color: transparent;
-}
-
-.btn.loading:disabled {
-  opacity: 0.8;
-}
-
+.btn.danger { color: var(--err); }
+.btn.danger:hover { background: color-mix(in srgb, var(--err) 12%, var(--surface-2)); color: var(--err); }
+.btn.block { width: 100%; }
+.btn.loading { position: relative; color: transparent; }
+.btn.loading:disabled { opacity: 0.8; }
 .btn.loading::after {
   content: "";
   position: absolute;
@@ -532,23 +287,14 @@ main {
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
-
 .btn.primary.loading::after {
   border-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
   border-top-color: transparent;
 }
-
-@keyframes spin {
-  to {
+@keyframes spin { to {
     transform: rotate(360deg);
-  }
-}
-
-.btn .nav-icon {
-  width: 15px;
-  height: 15px;
-}
-
+  } }
+.btn .nav-icon { width: 15px; height: 15px; }
 .search {
   display: flex;
   align-items: center;
@@ -560,11 +306,7 @@ main {
   color: var(--text-dim);
   box-shadow: var(--shadow);
 }
-
-.search:focus-within {
-  border-color: var(--accent);
-}
-
+.search:focus-within { border-color: var(--accent); }
 .search input {
   width: 130px;
   border: 0;
@@ -572,25 +314,14 @@ main {
   outline: none;
   font-size: 12px;
 }
-
 .select {
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 12px;
 }
-
-/* ---------- Custom dropdown ---------- */
-
-.dd {
-  position: relative;
-}
-
-.dd select {
-  display: none;
-}
-
+.dd { position: relative; }
+.dd select { display: none; }
 .dd-toggle {
   display: inline-flex;
   align-items: center;
@@ -607,22 +338,14 @@ main {
   font-size: 12px;
   cursor: pointer;
 }
-
 .dd-toggle .nav-icon {
   width: 14px;
   height: 14px;
   color: var(--text-dim);
   transition: transform 0.15s;
 }
-
-.dd.open .dd-toggle {
-  border-color: var(--accent);
-}
-
-.dd.open .dd-toggle .nav-icon {
-  transform: rotate(180deg);
-}
-
+.dd.open .dd-toggle { border-color: var(--accent); }
+.dd.open .dd-toggle .nav-icon { transform: rotate(180deg); }
 .dd-menu {
   display: none;
   position: absolute;
@@ -632,19 +355,10 @@ main {
   max-height: 264px;
   overflow-y: auto;
   padding: 6px;
-  background: var(--glass);
-  border: 0;
   border-radius: var(--radius);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(18px) saturate(1.7);
-  -webkit-backdrop-filter: blur(18px) saturate(1.7);
   z-index: 60;
 }
-
-.dd.open .dd-menu {
-  display: block;
-}
-
+.dd.open .dd-menu { display: block; }
 .dd-item {
   display: block;
   width: 100%;
@@ -659,16 +373,8 @@ main {
   white-space: nowrap;
   cursor: pointer;
 }
-
-.dd-item:hover {
-  background: var(--surface-2);
-}
-
-.dd-item.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
+.dd-item:hover { background: var(--surface-2); }
+.dd-item.active { background: var(--accent-soft); color: var(--accent); }
 .switch {
   position: relative;
   display: inline-block;
@@ -676,13 +382,6 @@ main {
   height: 26px;
   flex-shrink: 0;
 }
-
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
 .switch i {
   position: absolute;
   inset: 0;
@@ -690,7 +389,6 @@ main {
   border-radius: 24px;
   transition: background 0.18s;
 }
-
 .switch i::before {
   content: "";
   position: absolute;
@@ -700,26 +398,13 @@ main {
   top: 50%;
   border-radius: 50%;
   background: #fff;
-  /* Center the shadow. A downward offset darkens the track under the knob and makes it look high. */
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18);
   transform: translateY(-50%);
   transition: transform 0.18s;
 }
-
-.switch input:checked+i {
-  background: var(--accent);
-}
-
-.switch input:checked+i::before {
-  transform: translate(20px, -50%);
-}
-
-.empty {
-  text-align: center;
-  padding: 46px 20px;
-  color: var(--text-dim);
-}
-
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::before { transform: translate(20px, -50%); }
+.empty { text-align: center; color: var(--text-dim); }
 .sr-only {
   position: absolute;
   width: 1px;
@@ -731,109 +416,57 @@ main {
   white-space: nowrap;
   border: 0;
 }
-
-/* Loading skeleton: replaces plain "loading" text and keeps layout stable while waiting */
-.skeleton-lines {
-  display: grid;
-  gap: 10px;
-  padding: 18px 20px;
-}
-
+.skeleton-lines { display: grid; gap: 10px; padding: 18px 20px; }
 .skeleton-line {
   height: 13px;
   border-radius: 6px;
   background: var(--surface-2);
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
-
-.skeleton-line:nth-child(2n) {
-  width: 78%;
-}
-
-.skeleton-line:nth-child(3n) {
-  width: 56%;
-}
-
-/* Card-shaped skeleton: sized close to the real cards so layout barely shifts on load */
+.skeleton-line:nth-child(2n) { width: 78%; }
+.skeleton-line:nth-child(3n) { width: 56%; }
 .skeleton-cards {
-  /* Outer reward/book grid: the skeleton spans the full row so it is not squeezed into one column */
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
   gap: 12px;
-  /* Same spacing as .reward-grid so cards do not jump when loading finishes. */
   padding: 18px 20px 22px;
 }
-
 .skeleton-cards.covers {
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 15px;
   padding: 14px 20px 18px;
 }
-
 .skeleton-card {
   border-radius: var(--radius-block);
   background: var(--surface-2);
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
-
-@keyframes skeleton-pulse {
-
-  0%,
+@keyframes skeleton-pulse { 0%,
   100% {
     opacity: 1;
   }
 
   50% {
     opacity: 0.45;
-  }
-}
-
-.empty .nav-icon {
-  width: 34px;
-  height: 34px;
-  opacity: 0.5;
-}
-
-.empty h2 {
-  margin: 12px 0 6px;
-  font-size: 15px;
-  color: var(--text);
-}
-
-.empty p {
-  margin: 0 0 18px;
-  font-size: 12px;
-}
-
-/* ---------- Account list ---------- */
+  } }
+.empty .nav-icon { width: 34px; height: 34px; opacity: 0.5; }
+.empty h2 { margin: 12px 0 6px; font-size: 15px; color: var(--text); }
+.empty p { margin: 0 0 18px; font-size: 12px; }
 .account-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 16px;
   padding: 0;
 }
-
-#view-accounts > .panel {
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
-
-#view-accounts .panel-bar {
-  border-bottom: 0;
-  /* The panel is transparent; titles and account cards align with the page header's left edge. */
-  padding: 0 0 12px;
-  min-height: 0;
-}
-
+#view-accounts > .panel { background: transparent; box-shadow: none; overflow: visible; }
+#view-accounts .panel-bar { border-bottom: 0; padding: 0 0 12px; min-height: 0; }
 #view-accounts .empty {
   margin: 0;
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
-
 .brand-text {
   position: relative;
   display: inline-flex;
@@ -841,77 +474,33 @@ main {
   gap: 0;
   line-height: 1.05;
 }
-
 .brand-version {
   margin-top: 1px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-dim);
   letter-spacing: .04em;
-}
-
-.brand-version {
   border: 0;
   background: transparent;
   cursor: pointer;
   text-align: left;
   padding: 0;
 }
-
-.brand-version.has-update {
-  color: var(--accent);
-}
-
-.brand-version.has-update::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 5px;
-  vertical-align: 2px;
-  border-radius: 50%;
-  background: var(--err);
-  animation: version-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes version-pulse {
-
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--err) 40%, transparent);
-  }
-
-  50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--err) 0%, transparent);
-  }
-}
-
+.brand-version.has-update { color: var(--accent); }
+@keyframes version-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
 .version-popover {
   position: absolute;
   z-index: 20;
   left: 0;
   top: 100%;
   margin-top: 8px;
-  width: max-content;
   min-width: 145px;
-  max-width: 160px;
   padding: 12px 14px;
-  border: 0;
   border-radius: var(--radius);
-  background: var(--glass);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(16px) saturate(1.6);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
   font-size: 12px;
   line-height: 1.5;
 }
-
-.version-popover strong {
-  display: block;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-
+.version-popover strong { display: block; color: var(--text); margin-bottom: 4px; }
 .version-popover p {
   margin: 0 0 8px;
   color: var(--text-dim);
@@ -921,18 +510,10 @@ main {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-
-.version-popover a {
-  color: var(--accent);
-}
-
 .account-row {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
-  grid-template-areas:
-    "ava info"
-    "meta meta"
-    "ops ops";
+  grid-template-areas: "ava info" "meta meta" "ops ops";
   align-items: center;
   gap: 10px 14px;
   padding: 18px;
@@ -941,40 +522,18 @@ main {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
-
-.account-row:hover {
-  background: var(--surface);
-}
-
-/* Rows that do not match the search are hidden, not removed; keep them out of layout. */
-.account-row[hidden] {
-  display: none;
-}
-
-.account-row .avatar {
-  grid-area: ava;
-}
-
-.account-row .account-info {
-  grid-area: info;
-}
-
+.account-row:hover { background: var(--surface); }
+.account-row[hidden] { display: none; }
+.account-row .avatar { grid-area: ava; }
+.account-row .account-info { grid-area: info; }
 .account-row .account-meta {
   grid-area: meta;
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
-.account-row .account-time {
-  display: inline;
-}
-
-.account-row .ops {
-  grid-area: ops;
-  justify-content: flex-start;
-}
-
+.account-row .account-time { display: inline; }
+.account-row .ops { grid-area: ops; }
 .avatar {
   width: 52px;
   height: 52px;
@@ -988,18 +547,8 @@ main {
   font-weight: 600;
   flex-shrink: 0;
 }
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.account-info {
-  flex: 1;
-  min-width: 0;
-}
-
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.account-info { flex: 1; min-width: 0; }
 .account-name {
   display: block;
   width: 100%;
@@ -1011,36 +560,21 @@ main {
   font-size: 14px;
   font-weight: 600;
 }
-
-.account-name:hover {
-  border-color: var(--border-strong);
-}
-
-.account-name:focus {
-  outline: none;
-  border-color: var(--accent);
-  background: var(--bg);
-}
-
+.account-name:hover { border-color: var(--border-strong); }
+.account-name:focus { outline: none; border-color: var(--accent); background: var(--bg); }
 .account-sub {
   font-size: 12px;
   color: var(--text-dim);
   margin-top: 2px;
   font-family: var(--font-mono);
 }
-
 .account-meta {
   width: auto;
   font-size: 12px;
   color: var(--text-dim);
   line-height: 1.7;
 }
-
-.account-time {
-  display: block;
-  white-space: nowrap;
-}
-
+.account-time { display: block; white-space: nowrap; }
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1051,7 +585,6 @@ main {
   font-size: 11px;
   font-weight: 600;
 }
-
 .badge::before {
   content: "";
   width: 6px;
@@ -1059,71 +592,17 @@ main {
   border-radius: 50%;
   background: currentColor;
 }
-
-.badge.ok {
-  color: var(--ok);
-}
-
-/* The ok badge dot pulses to signal that the credential is live. */
-.badge.ok::before {
-  animation: badge-pulse 2.4s ease-in-out infinite;
-}
-
-.badge.missing {
-  color: var(--warn);
-}
-
-/* Current account: pages follow it by default; mark it so the active account is not forgotten after switching pages. */
-.badge.current {
-  color: var(--accent);
-}
-
-@keyframes badge-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
-  }
-
-  55% {
-    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 0%, transparent);
-  }
-}
-
-/* ---------- Login dialog ---------- */
-.dialog {
-  border: 0;
-  border-radius: 28px;
-  padding: 0;
-  width: 400px;
-  max-width: calc(100% - 32px);
-  background: var(--glass);
-  color: var(--text);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(22px) saturate(1.7);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-}
-
-.dialog::backdrop {
-  background: rgba(18, 17, 16, 0.46);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.dialog-wide {
-  width: 640px;
-}
-
-.dialog-body {
-  padding: 26px 28px;
-  position: relative;
-}
-
+.badge.ok { color: var(--ok); }
+.badge.ok::before { animation: badge-pulse 2.4s ease-in-out infinite; }
+.badge.missing { color: var(--warn); }
+.badge.current { color: var(--accent); }
+@keyframes badge-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 55% { opacity: 0.55; transform: scale(1.18); } }
+.dialog { width: 400px; max-width: calc(100% - 32px); }
+.dialog-body { position: relative; }
 .dialog-close {
   position: absolute;
   right: 14px;
   top: 12px;
-  width: 24px;
-  height: 24px;
   min-width: 24px;
   min-height: 24px;
   aspect-ratio: 1;
@@ -1135,28 +614,12 @@ main {
   font-size: 24px;
   line-height: 1;
   padding: 0;
-  border-radius: 5px;
   transform: translateY(1px);
 }
-
-.dialog-close:hover {
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.dialog-body h2 {
-  margin: 0 0 8px;
-  font-family: var(--font-serif);
-  font-size: 20px;
-}
-
-.qr-area {
-  text-align: center;
-  margin-top: 16px;
-}
-
+.dialog-close:hover { background: var(--accent-soft); color: var(--text); }
+.dialog-body h2 { margin: 0 0 8px; font-family: var(--font-serif); font-size: 20px; }
+.qr-area { text-align: center; margin-top: 16px; }
 #qr-img {
-  /* Scale the QR code up for easier scanning on phones; the 360px source stays sharp. */
   width: min(100%, 256px);
   height: auto;
   aspect-ratio: 1;
@@ -1165,21 +628,9 @@ main {
   border-radius: 10px;
   background: #fff;
 }
-
-.status {
-  font-size: 13px;
-  margin: 14px 0 6px;
-}
-
-.status.ok {
-  color: var(--ok);
-  font-weight: 600;
-}
-
-.status.err {
-  color: var(--err);
-}
-
+.status { font-size: 13px; margin: 14px 0 6px; }
+.status.ok { color: var(--ok); font-weight: 600; }
+.status.err { color: var(--err); }
 .dialog-note {
   font-size: 11px;
   line-height: 1.7;
@@ -1187,39 +638,17 @@ main {
   margin: 10px 0 0;
   text-align: center;
 }
-
-.dialog-ops {
-  margin-top: 20px;
-}
-
-.dialog-ops .btn {
-  width: 100%;
-  padding: 11px;
-}
-
+.dialog-ops { margin-top: 20px; }
+.dialog-ops .btn { width: 100%; padding: 11px; }
 .confirm-message {
   margin: 0;
   color: var(--text-dim);
   font-size: 13px;
   line-height: 1.7;
 }
-
-.confirm-ops {
-  display: flex;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.confirm-ops .btn {
-  flex: 1;
-  padding: 11px;
-}
-
-/* ---------- Details dialog ---------- */
-.dialog-wide {
-  width: min(900px, calc(100vw - 48px));
-}
-
+.confirm-ops { display: flex; gap: 10px; margin-top: 20px; }
+.confirm-ops .btn { flex: 1; padding: 11px; }
+.dialog-wide { width: min(900px, calc(100vw - 48px)); }
 .detail-content {
   max-height: min(62vh, 560px);
   overflow-y: auto;
@@ -1227,23 +656,14 @@ main {
   border-radius: var(--radius);
   background: var(--bg);
 }
-
-.detail-section {
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.detail-section:last-child {
-  border-bottom: 0;
-}
-
+.detail-section { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.detail-section:last-child { border-bottom: 0; }
 .detail-section h3 {
   margin: 0 0 12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-dim);
 }
-
 .detail-warn {
   margin: 0;
   padding: 12px 18px;
@@ -1252,13 +672,7 @@ main {
   font-size: 12px;
   border-bottom: 1px solid var(--border);
 }
-
-.user-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
+.user-head { display: flex; align-items: center; gap: 14px; }
 .user-avatar {
   width: 48px;
   height: 48px;
@@ -1267,31 +681,20 @@ main {
   border: 1px solid var(--border);
   background: var(--surface-2);
 }
-
-.user-name {
-  font-size: 16px;
-  font-weight: 600;
-}
-
+.user-name { font-size: 16px; font-weight: 600; }
 .user-vid {
   font-size: 12px;
   color: var(--text-dim);
   margin-top: 3px;
   font-family: var(--font-mono);
 }
-
-.kv-list {
-  display: grid;
-  gap: 6px;
-}
-
+.kv-list { display: grid; gap: 6px; }
 .kv-row {
   display: flex;
   gap: 12px;
   font-size: 12px;
   min-width: 0;
 }
-
 .kv-key {
   color: var(--text-dim);
   flex: 0 0 130px;
@@ -1299,33 +702,11 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.kv-val {
-  color: var(--text);
-  word-break: break-all;
-  font-variant-numeric: tabular-nums;
-}
-
-.kv-val.on {
-  color: var(--ok);
-  font-weight: 600;
-}
-
-.kv-val.off {
-  color: var(--warn);
-}
-
-.shelf-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 14px;
-}
-
-.shelf-item {
-  min-width: 0;
-  width: 100%;
-}
-
+.kv-val { color: var(--text); word-break: break-all; font-variant-numeric: tabular-nums; }
+.kv-val.on { color: var(--ok); font-weight: 600; }
+.kv-val.off { color: var(--warn); }
+.shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px; }
+.shelf-item { min-width: 0; width: 100%; }
 .shelf-item img {
   width: 100%;
   max-width: 120px;
@@ -1338,7 +719,6 @@ main {
   display: block;
   margin-bottom: 6px;
 }
-
 .shelf-title {
   width: min(100%, 120px);
   box-sizing: border-box;
@@ -1354,7 +734,6 @@ main {
   -webkit-box-orient: vertical;
   box-orient: vertical;
 }
-
 .shelf-author {
   width: min(100%, 120px);
   box-sizing: border-box;
@@ -1365,8 +744,6 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* ---------- Reading challenge ---------- */
 .banner {
   display: flex;
   align-items: center;
@@ -1378,7 +755,6 @@ main {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
-
 .banner-state {
   font-size: 14px;
   font-weight: 600;
@@ -1386,7 +762,6 @@ main {
   align-items: center;
   gap: 8px;
 }
-
 .banner-state::before {
   content: "";
   width: 8px;
@@ -1394,27 +769,10 @@ main {
   border-radius: 50%;
   background: currentColor;
 }
-
-.banner.off .banner-state {
-  color: var(--warn);
-}
-
-.banner.on .banner-state {
-  color: var(--ok);
-}
-
-/* Active banner: the status dot pulses at the same rhythm as the credential badge. */
-.banner.on .banner-state::before {
-  animation: badge-pulse 2.4s ease-in-out infinite;
-}
-
-/* Active banner gets an amber glow at the top right to echo the dashboard's vitality;
-   purely decorative, ignores the pointer, and overflow is clipped by the radius. */
-.banner.on {
-  position: relative;
-  overflow: hidden;
-}
-
+.banner.off .banner-state { color: var(--warn); }
+.banner.on .banner-state { color: var(--ok); }
+.banner.on .banner-state::before { animation: badge-pulse 2.4s ease-in-out infinite; }
+.banner.on { position: relative; overflow: hidden; }
 .banner.on::after {
   content: "";
   position: absolute;
@@ -1423,27 +781,16 @@ main {
   width: 160px;
   height: 130px;
   border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--accent) 26%, transparent),
-    transparent
-  );
+  background: radial-gradient( closest-side, color-mix(in srgb, var(--accent) 26%, transparent), transparent );
   pointer-events: none;
 }
-
-.banner-item {
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
+.banner-item { font-size: 12px; color: var(--text-dim); }
 .banner-item b {
   color: var(--text);
   font-weight: 600;
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
 }
-
-
 .config-row {
   display: flex;
   align-items: center;
@@ -1452,7 +799,6 @@ main {
   padding: 15px 20px;
   border-bottom: 1px solid var(--border);
 }
-
 .switch-label {
   display: flex;
   align-items: center;
@@ -1460,7 +806,6 @@ main {
   font-size: 13px;
   font-weight: 600;
 }
-
 .field-inline {
   display: flex;
   align-items: center;
@@ -1468,7 +813,6 @@ main {
   font-size: 12px;
   color: var(--text-dim);
 }
-
 .field-inline input {
   padding: 7px 12px;
   border: 1px solid var(--border-strong);
@@ -1476,22 +820,9 @@ main {
   background: var(--surface);
   font-size: 12px;
 }
-
-.field-inline input[type="number"] {
-  width: 88px;
-}
-
-.books-head {
-  padding: 15px 20px 0;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.books-head small {
-  font-weight: 400;
-  color: var(--text-dim);
-}
-
+.field-inline input[type="number"] { width: 88px; }
+.books-head { padding: 15px 20px 0; font-size: 12px; font-weight: 600; }
+.books-head small { font-weight: 400; color: var(--text-dim); }
 .book-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -1503,8 +834,6 @@ main {
   scrollbar-width: thin;
   align-content: start;
 }
-
-/* With no account selected or an empty shelf, give the grid a perceptible breathing area so the panel does not collapse to a sliver. */
 .book-grid:empty::after {
   content: "选择账号后加载书单";
   place-self: center;
@@ -1512,19 +841,13 @@ main {
   color: var(--text-dim);
   font-size: 12px;
 }
-
-.book-meta {
-  padding-top: 6px;
-  line-height: 1.35;
-}
-
+.book-meta { padding-top: 6px; line-height: 1.35; }
 .book-title {
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .book-author {
   color: var(--text-dim);
   font-size: 11px;
@@ -1532,16 +855,13 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .book-card {
   position: relative;
   cursor: pointer;
   min-width: 0;
-  /* Large shelves (hundreds of books) skip layout and paint for off-screen cards; estimated height is 133px cover + about 37px title. */
   content-visibility: auto;
   contain-intrinsic-size: auto 170px;
 }
-
 .book-card img {
   width: 100%;
   aspect-ratio: 96 / 133;
@@ -1552,15 +872,8 @@ main {
   background: var(--surface-2);
   transition: border-color 0.12s, transform 0.12s;
 }
-
-.book-card:hover img {
-  transform: translateY(-2px);
-}
-
-.book-card.selected img {
-  border-color: var(--accent);
-}
-
+.book-card:hover img { transform: translateY(-2px); }
+.book-card.selected img { border-color: var(--accent); }
 .book-card .check {
   position: absolute;
   top: 6px;
@@ -1577,12 +890,7 @@ main {
   transform: scale(0.6);
   transition: opacity 0.12s, transform 0.12s;
 }
-
-.book-card.selected .check {
-  opacity: 1;
-  transform: scale(1);
-}
-
+.book-card.selected .check { opacity: 1; transform: scale(1); }
 .book-card-placeholder {
   width: 100%;
   aspect-ratio: 96 / 133;
@@ -1593,27 +901,14 @@ main {
   color: var(--text-dim);
   font-size: 24px;
 }
-
-/* ---------- Logs ---------- */
-.logs-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.logs-header,
-.log-row {
+.logs-toolbar { display: flex; flex-wrap: wrap; }
+.logs-header, .log-row {
   display: grid;
-  /* Each row is its own grid, so column widths must be fixed to align vertically. */
   grid-template-columns: 124px 52px 88px 104px minmax(0, 1fr);
   gap: 20px;
   align-items: center;
   padding: 0 20px;
 }
-
-/* With subgrid support, all rows share content-sized columns: the first four no longer take half the width,
-   and the saved space goes to the content column that gets truncated most. */
 @supports (grid-template-columns: subgrid) {
   @media (min-width: 781px) {
     .logs-list {
@@ -1621,27 +916,14 @@ main {
       column-gap: 20px;
       grid-template-columns: max-content max-content minmax(64px, max-content) minmax(56px, max-content) minmax(0, 1fr);
     }
-
-    #logs-rows {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-    }
-
-    .logs-header,
-    .log-row,
-    #logs-rows > * {
+    #logs-rows { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+    .logs-header, .log-row, #logs-rows > * {
       grid-column: 1 / -1;
     }
-
-    .logs-header,
-    .log-row {
+    .logs-header, .log-row {
       grid-template-columns: subgrid;
     }
-
-    /* Warn and error levels get a tinted background in their own color to stand out in a screen of logs; info stays plain. */
-    .log-warn .log-level,
-    .log-error .log-level {
+    .log-warn .log-level, .log-error .log-level {
       justify-self: start;
       padding: 1px 8px;
       border-radius: 999px;
@@ -1649,10 +931,7 @@ main {
     }
   }
 }
-
 .logs-header {
-  /* Keep the header inside the scroll container and sticky: it shares column widths with data rows, so nothing misaligns.
-     Its background matches the card to cover rows scrolling underneath. */
   position: sticky;
   top: 0;
   z-index: 2;
@@ -1663,64 +942,22 @@ main {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-
-.logs-list {
-  /* Height comes from the log panel's flex layout and stays the same before and after loading to avoid layout shift */
-  min-height: 370px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-#view-logs>.panel {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 125px);
-}
-
-#view-logs .logs-list {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-}
-
+.logs-list { min-height: 370px; overflow-y: auto; scrollbar-width: thin; }
+#view-logs > .panel { display: flex; flex-direction: column; }
+#view-logs .logs-list { flex: 1; max-height: none; }
 .log-row {
-  height: 44px;
   min-width: 0;
   font-size: 12px;
   font-family: var(--font-mono);
   border-bottom: 1px solid var(--border);
 }
-
-.log-row:hover {
-  background: var(--surface-2);
-}
-
-.log-row:last-child {
-  border-bottom: 0;
-}
-
-.log-time {
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.log-level {
-  font-weight: 600;
-}
-
-.log-info .log-level {
-  color: var(--text-dim);
-}
-
-.log-warn .log-level {
-  color: var(--warn);
-}
-
-.log-error .log-level {
-  color: var(--err);
-}
-
-/* Source and account columns size to content, but long source names or nicknames truncate rather than stealing from the content column. */
+.log-row:hover { background: var(--surface-2); }
+.log-row:last-child { border-bottom: 0; }
+.log-time { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.log-level { font-weight: 600; }
+.log-info .log-level { color: var(--text-dim); }
+.log-warn .log-level { color: var(--warn); }
+.log-error .log-level { color: var(--err); }
 .log-source {
   color: var(--text-dim);
   max-width: 140px;
@@ -1728,7 +965,6 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .log-alias {
   color: var(--text-dim);
   max-width: 160px;
@@ -1736,60 +972,35 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .log-msg {
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.log-msg:hover {
-  white-space: normal;
-}
-
-/* ---------- Settings (push channels) ---------- */
-.push-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
+.log-msg:hover { white-space: normal; }
+.push-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .push-card {
   display: flex;
   flex-direction: column;
-  padding: 16px 18px;
   background: var(--surface);
   border: 0;
-  border-radius: var(--radius-card);
   box-shadow: var(--shadow);
 }
-
 .push-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 13px;
 }
-
-.push-card-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.push-card-desc {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-top: 2px;
-}
-
+.push-card-name { font-size: 14px; font-weight: 600; }
+.push-card-desc { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
 .push-fields {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 9px;
 }
-
 .push-param-input {
   width: 100%;
   height: 32px;
@@ -1802,24 +1013,14 @@ main {
   font-size: 12px;
   transition: border-color 0.15s;
 }
-
-.push-param-input::placeholder {
-  color: var(--text-dim);
-}
-
-.push-param-input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
+.push-param-input::placeholder { color: var(--text-dim); }
+.push-param-input:focus { outline: none; border-color: var(--accent); }
 .push-card-ops {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 13px;
 }
-
-/* ---------- Toast ---------- */
 .toast {
   position: fixed;
   inset: auto;
@@ -1829,42 +1030,24 @@ main {
   display: flex;
   align-items: center;
   gap: 9px;
-  background: var(--glass);
-  border: 0;
   color: var(--text);
   padding: 12px 18px;
   border-radius: 999px;
   font-size: 13px;
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(16px) saturate(1.6);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
   z-index: 60;
   width: max-content;
   max-width: min(420px, calc(100% - 32px));
   animation: toast-in 0.18s ease;
 }
-
 .toast .nav-icon {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
   color: var(--text-dim);
 }
-
-.toast.ok .nav-icon {
-  color: var(--ok);
-}
-
-.toast.error {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 50%, transparent), var(--shadow-float);
-}
-
-.toast.error .nav-icon {
-  color: var(--err);
-}
-
-@keyframes toast-in {
-  from {
+.toast.ok .nav-icon { color: var(--ok); }
+.toast.error .nav-icon { color: var(--err); }
+@keyframes toast-in { from {
     opacity: 0;
     transform: translateY(6px);
   }
@@ -1872,16 +1055,10 @@ main {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-/* ---------- Responsive ---------- */
+  } }
 @media (max-width: 900px) {
-  .dialog-wide {
-    width: calc(100% - 32px);
-  }
+  .dialog-wide { width: calc(100% - 32px); }
 }
-
 @media (max-width: 780px) {
   .sidebar {
     position: sticky;
@@ -1893,10 +1070,8 @@ main {
     align-items: center;
     gap: 8px;
     padding: 0 14px;
-    /* Put the blur on a pseudo-element. On the sidebar itself it would trap the position:fixed bottom dock inside the top bar. */
     background: transparent;
   }
-
   .sidebar::before {
     content: "";
     position: absolute;
@@ -1908,13 +1083,7 @@ main {
     -webkit-backdrop-filter: var(--glass-blur);
     pointer-events: none;
   }
-
-  .sidebar > :not(.nav) {
-    position: relative;
-    z-index: 1;
-  }
-
-  /* Keep the theme toggle in the top bar: the icon button sits left of the menu button */
+  .sidebar > :not(.nav) { position: relative; z-index: 1; }
   .sidebar-foot {
     display: flex;
     order: 1;
@@ -1922,7 +1091,6 @@ main {
     padding: 0;
     border: 0;
   }
-
   .sidebar-foot .theme-toggle {
     width: 44px;
     height: 44px;
@@ -1930,36 +1098,11 @@ main {
     border: 0;
     justify-content: center;
   }
-
-  .sidebar-foot .theme-toggle:hover {
-    background: var(--surface-2);
-    color: var(--text);
-  }
-
-  .sidebar-foot #theme-label {
-    display: none;
-  }
-
-  .brand {
-    padding: 0;
-    flex-shrink: 0;
-  }
-
-  .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px 7px 7px 2px;
-  }
-
-  .brand-text {
-    font-size: 15px;
-  }
-
-  .nav-toggle {
-    display: none;
-  }
-
-  /* Narrow screens use a bottom nav dock instead of a hamburger hiding the same sidebar. */
+  .sidebar-foot .theme-toggle:hover { background: var(--surface-2); color: var(--text); }
+  .sidebar-foot #theme-label { display: none; }
+  .brand { padding: 0; flex-shrink: 0; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 7px 7px 7px 2px; }
+  .brand-text { font-size: 15px; }
   .nav {
     display: flex;
     flex-direction: row;
@@ -1981,15 +1124,8 @@ main {
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
   }
-
-  .nav-label {
-    display: none;
-  }
-
-  .nav-short {
-    display: block;
-  }
-
+  .nav-label { display: none; }
+  .nav-short { display: block; }
   .nav-item {
     flex: 1;
     flex-direction: column;
@@ -2000,111 +1136,46 @@ main {
     border-radius: 20px;
     font-size: 11px;
     line-height: 1.2;
-    /* The dock is translucent; gray text over bright covers washes out. */
     color: var(--text);
   }
-
-  .nav-item.active {
-    background: var(--surface);
-  }
-
-  .nav-item.active::before {
-    display: none;
-  }
-
+  .nav-item.active { background: var(--surface); }
+  .nav-item.active::before { display: none; }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .sidebar::before,
-    .nav {
+    .sidebar::before, .nav {
       background: var(--chrome);
     }
   }
-
-  .nav-item .nav-icon {
-    width: 18px;
-    height: 18px;
-  }
-
-  .workspace {
-    margin-left: 0;
-  }
-
-  main {
-    padding: 20px 16px 112px;
-  }
-
-  .toast {
-    bottom: calc(92px + env(safe-area-inset-bottom));
-    right: 16px;
-  }
-
-  /* Let the page header wrap when small screens cannot fit it; do not lock the height */
-  .page-head {
-    height: auto;
-    min-height: 44px;
-    flex-wrap: wrap;
-  }
-
-  .btn {
-    padding: 0 11px;
-    gap: 5px;
-    font-size: 12px;
-  }
-
-  .btn .nav-icon {
-    width: 13px;
-    height: 13px;
-  }
-
-  .select {
-    padding: 5px 9px;
-  }
-
-  .logs-header {
-    display: none;
-  }
-
+  .nav-item .nav-icon { width: 18px; height: 18px; }
+  .workspace { margin-left: 0; }
+  .toast { bottom: calc(92px + env(safe-area-inset-bottom)); right: 16px; }
+  .page-head { height: auto; min-height: 44px; flex-wrap: wrap; }
+  .btn { padding: 0 11px; gap: 5px; font-size: 12px; }
+  .btn .nav-icon { width: 13px; height: 13px; }
+  .select { padding: 5px 9px; }
+  .logs-header { display: none; }
   .log-row {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 12px;
     height: auto;
-    padding-block: 10px;
   }
-
-  .log-msg {
-    flex: 1 0 100%;
-    white-space: normal;
-  }
-
-  /* Fields like "source: serve" wrap as a whole instead of breaking inside the field. */
+  .log-msg { flex: 1 0 100%; white-space: normal; }
   .log-row > span:not(.log-msg) {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  .push-list {
-    grid-template-columns: 1fr;
-  }
-
-  .dialog-wide {
-    width: calc(100% - 32px);
-  }
+  .push-list { grid-template-columns: 1fr; }
+  .dialog-wide { width: calc(100% - 32px); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     transition: none !important;
     animation: none !important;
   }
 }
-
-/* Reading challenge page: empty state when no account exists */
 #challenge-empty {
   background: var(--surface);
   border: 0;
@@ -2112,115 +1183,46 @@ main {
   box-shadow: var(--shadow);
   padding: 52px 20px;
 }
-
-#challenge-empty .nav-icon {
-  width: 36px;
-  height: 36px;
-  opacity: 0.5;
-}
-
-#challenge-empty h2 {
-  margin: 14px 0 6px;
-  font-size: 15px;
-  color: var(--text);
-}
-
-#challenge-empty p {
-  margin: 0 0 20px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-/* ---------- My Reading ---------- */
-
-/* Spacing matches the logs page. Stat cards choose their column count from content width, so this is the container. */
+#challenge-empty .nav-icon { width: 36px; height: 36px; opacity: 0.5; }
+#challenge-empty h2 { margin: 14px 0 6px; font-size: 15px; color: var(--text); }
+#challenge-empty p { margin: 0 0 20px; font-size: 12px; color: var(--text-dim); }
 #view-reading {
   display: flex;
   flex-direction: column;
   gap: 20px;
   container-type: inline-size;
 }
-
-#view-reading .page-head {
-  margin-bottom: 0;
-}
-
-/* Five cards fill a row: the first (this week's reading time) spans two columns as the main card.
-   With two columns it is "main | 2 + 2"; with three it is "main + 1 | 3", so no width leaves an orphan card. */
-.reading-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.reading-stats .stat:first-child {
-  grid-column: 1 / -1;
-}
-
+#view-reading .page-head { margin-bottom: 0; }
+.reading-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reading-stats .stat:first-child { grid-column: 1 / -1; }
 @container (min-width: 740px) {
-  .reading-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .reading-stats .stat:first-child {
-    grid-column: span 2;
-  }
-
-  /* The main card's number is one size larger so this week's focus is obvious. */
-  .reading-stats .stat:first-child .stat-value {
-    font-size: 36px;
-  }
+  .reading-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .reading-stats .stat:first-child { grid-column: span 2; }
+  .reading-stats .stat:first-child .stat-value { font-size: 36px; }
 }
-
 @container (max-width: 479px) {
-  .reading-stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .reading-stats .stat:first-child {
-    grid-column: auto;
-  }
-
-  /* In a single column, cards stack and need no equal-height alignment: notes follow numbers directly and each card is shorter. */
-  .reading-stats .stat {
-    justify-content: flex-start;
-  }
-
-  .reading-stats .stat-sub {
-    min-height: 0;
-  }
+  .reading-stats { grid-template-columns: minmax(0, 1fr); }
+  .reading-stats .stat:first-child { grid-column: auto; }
+  .reading-stats .stat { justify-content: flex-start; }
 }
-
 .reading-stats .stat {
   background: var(--surface);
   border: 0;
-  border-radius: var(--radius-card);
-  padding: 16px 18px;
   box-shadow: var(--shadow);
   transition: transform 0.15s ease;
-  /* Notes sit at the bottom with whitespace in the middle, avoiding a large gap below when the charted first card and others differ in height. */
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
 }
-
-.reading-stats .stat:hover {
-  transform: translateY(-1px);
-}
-
-.stat-label {
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
+.reading-stats .stat:hover { transform: translateY(-1px); }
+.stat-label { font-size: 12px; color: var(--text-dim); }
 .stat-value {
   font-size: 22px;
   font-weight: 600;
   margin: 4px 0 2px;
   color: var(--text);
 }
-
 .stat-sub {
   font-size: 12px;
   color: var(--text-dim);
@@ -2228,9 +1230,6 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* Five-column cards are narrow, so notes may wrap to two lines instead of truncating at one. */
-/* Notes area matches the weekly bar chart height (48px) with text at the bottom, so the five cards' large numbers align vertically and share the same height. */
 .reading-stats .stat-sub {
   white-space: normal;
   min-height: 48px;
@@ -2238,30 +1237,18 @@ main {
   align-items: flex-end;
   width: 100%;
 }
-
 .reading-stats .stat-value {
   margin: 0;
   font-size: 28px;
   line-height: 1.25;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  /* When a long duration does not fit on one line, balance the two lines to avoid orphans. */
   text-wrap: balance;
 }
-
-/* The 48px above aligns with the weekly chart. In a single column it comes after the container query and would pad every card again. */
 @container (max-width: 479px) {
-  .reading-stats .stat-sub {
-    min-height: 0;
-  }
-
-  .reading-stats .stat-value {
-    font-size: 24px;
-  }
+  .reading-stats .stat-sub { min-height: 0; }
+  .reading-stats .stat-value { font-size: 24px; }
 }
-
-/* This week's daily reading bar chart: seven equal-width slots with bars rising from the bottom.
-   Days without reading keep an empty slot so the week reads as complete. */
 .week-bars {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -2269,16 +1256,10 @@ main {
   width: 100%;
   padding-top: 10px;
 }
-
-/* The chart container does not clip so value tooltips can overflow */
-#reading-stat-week-detail {
-  overflow: visible;
-}
-
+#reading-stat-week-detail { overflow: visible; }
 .week-bar {
   position: relative;
   min-width: 0;
-  /* Slot 40 + gap 4 + weekday 11. Equal-height cells give bars and tooltips the same baseline. */
   height: 55px;
   display: flex;
   flex-direction: column;
@@ -2286,8 +1267,6 @@ main {
   align-items: center;
   gap: 4px;
 }
-
-/* Slot: a full-height pale track the same width as the bar; today's cell gets an accent-tinted background. */
 .week-bar::before {
   content: "";
   position: absolute;
@@ -2296,16 +1275,10 @@ main {
   width: min(56%, 36px);
   height: 40px;
   transform: translateX(-50%);
-  /* Slightly rounded slot; fully rounded ends look like pills, not a chart. */
   border-radius: 10px;
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
-
-.week-bar.today::before {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-/* Show the day's duration on hover or keyboard focus; tapping to focus works on touch screens too. */
+.week-bar.today::before { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .week-bar::after {
   content: attr(data-tip);
   position: absolute;
@@ -2324,49 +1297,28 @@ main {
   transition: opacity 0.12s;
   z-index: 5;
 }
-
-.week-bar:hover::after,
-.week-bar:focus-visible::after {
+.week-bar:hover::after, .week-bar:focus-visible::after {
   opacity: 1;
 }
-
 .week-bar i {
   position: relative;
   display: block;
   width: min(56%, 36px);
   border-radius: 10px;
   background: color-mix(in srgb, var(--text-dim) 62%, transparent);
-  /* Do not animate from zero. The reading page toggles with display:none, so the animation replays on every visit and looks like a flash. */
 }
-
-.week-bar.today i {
-  background: var(--accent);
-}
-
+.week-bar.today i { background: var(--accent); }
 .week-bar b {
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
   color: var(--text-dim);
 }
-
-.week-bar.today b {
-  color: var(--accent);
-}
-
-.reward-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 12px;
-  padding: 14px;
-}
-
-/* Loading and error placeholders span the full row and center instead of being squeezed into the first column. */
-.reward-grid .empty,
-.book-grid .empty {
+.week-bar.today b { color: var(--accent); }
+.reward-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
+.reward-grid .empty, .book-grid .empty {
   grid-column: 1 / -1;
 }
-
 .reward-card {
   display: flex;
   flex-direction: column;
@@ -2376,20 +1328,13 @@ main {
   border: 0;
   border-radius: var(--radius-block);
 }
-
 .reward-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-
-.reward-title {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-/* Tier status badge: one style for all states, distinguished by text (claim/claimed/X minutes to go). */
+.reward-title { font-weight: 600; font-size: 14px; }
 .award-badge {
   flex-shrink: 0;
   font-size: 12px;
@@ -2399,19 +1344,8 @@ main {
   color: var(--text-dim);
   background: var(--surface-2);
 }
-
-.reward-desc {
-  font-size: 13px;
-  color: var(--text-dim);
-}
-
-/* Progress row: the bar fills the remaining width with the current progress on the right. */
-.reward-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
+.reward-desc { font-size: 13px; color: var(--text-dim); }
+.reward-progress-row { display: flex; align-items: center; gap: 8px; }
 .reward-progress {
   flex: 1;
   height: 5px;
@@ -2419,38 +1353,23 @@ main {
   background: var(--surface-2);
   overflow: hidden;
 }
-
 .reward-progress i {
   display: block;
   height: 100%;
   width: 100%;
-  /* Gradient from pale start to bright end gives the progress bar a sense of direction. */
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--accent) 62%, var(--surface-2)),
-    var(--accent)
-  );
+  background: linear-gradient( 90deg, color-mix(in srgb, var(--accent) 62%, var(--surface-2)), var(--accent) );
   border-radius: 999px;
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 0.4s ease;
 }
-
 .reward-progress-label {
   flex-shrink: 0;
   font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
 }
-
-/* Two buttons, coins/trial card. claimable means it can be claimed now (solid); selected is the saved
-   weekly preference (outline only); claimed means already claimed this week. Both buttons stay clickable at all times. */
-.reward-actions {
-  margin-top: auto;
-  display: flex;
-  gap: 7px;
-}
-
+.reward-actions { margin-top: auto; display: flex; gap: 7px; }
 .reward-btn {
   flex: 1;
   display: flex;
@@ -2467,151 +1386,60 @@ main {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
-
-.reward-btn.plain {
-  color: var(--text-dim);
-}
-
-.reward-btn.plain:hover {
-  border-color: var(--text-dim);
-  color: var(--text);
-}
-
-/* Saved weekly preference: only the outline uses the accent color. */
-.reward-btn.selected {
-  border-color: var(--accent);
-}
-
-.reward-btn.selected:hover {
-  border-color: var(--accent-strong);
-}
-
-.reward-btn.claimed {
-  color: var(--text-dim);
-  background: var(--surface-2);
-  border-color: var(--border);
-}
-
-/* Claimed this week and selected as current preference: gray check background with the outline color kept. */
-.reward-btn.claimed.selected {
-  border-color: var(--accent);
-}
-
-.reward-btn.claimable {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
+.reward-btn.plain { color: var(--text-dim); }
+.reward-btn.plain:hover { border-color: var(--text-dim); color: var(--text); }
+.reward-btn.selected { border-color: var(--accent); }
+.reward-btn.selected:hover { border-color: var(--accent-strong); }
+.reward-btn.claimed { color: var(--text-dim); background: var(--surface-2); border-color: var(--border); }
+.reward-btn.claimed.selected { border-color: var(--accent); }
+.reward-btn.claimable { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .reward-btn.claimable:hover {
   border-color: var(--accent);
   box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 36%, transparent);
 }
-
-.reward-btn:disabled {
-  opacity: 0.55;
-  cursor: wait;
-}
-
+.reward-btn:disabled { opacity: 0.55; cursor: wait; }
 .reading-rules {
   margin: 0;
-  /* Rules carry their own numbering, so no bullets; text aligns with the title's left edge. */
   padding: 14px 20px 18px;
   list-style: none;
   color: var(--text-dim);
   font-size: 13px;
   line-height: 1.9;
 }
-
-/* ---------- Reading challenge ---------- */
-
-/* Panels stack vertically with the same spacing as the logs page (20px below page-head). */
-#view-challenge {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* The page header's own margin plus the flex gap would double the top spacing, so zero it on flex pages. */
-#view-challenge .page-head {
-  margin-bottom: 0;
-}
-
-/* ---------- Official challenge progress ---------- */
-
-/* The official challenge container takes no layout (display: contents), so panels participate directly in .view spacing;
-   container queries live on each panel and collapse the progress area to one column when narrow. */
-.official-challenge-wrap {
-  display: contents;
-}
-
-.official-challenge-panel {
-  container-type: inline-size;
-}
-
-.official-challenge-body {
-  /* Left and right align with the page's config row and panel title (20px); vertical spacing still comes from the section gap. */
-  padding: 28px 20px;
-  display: flex;
-  flex-direction: column;
-}
-
-/* One section per official challenge: multiple challenges stack in the same panel, separated by dividers. */
-.challenge-section + .challenge-section {
-  border-top: 1px solid var(--border);
-  margin-top: 28px;
-  padding-top: 28px;
-}
-
+#view-challenge { display: flex; flex-direction: column; gap: 20px; }
+#view-challenge .page-head { margin-bottom: 0; }
+.official-challenge-wrap { display: contents; }
+.official-challenge-panel { container-type: inline-size; }
+.official-challenge-body { padding: 28px 20px; display: flex; flex-direction: column; }
+.challenge-section + .challenge-section { border-top: 1px solid var(--border); margin-top: 28px; padding-top: 28px; }
 .challenge-section-grid {
   display: grid;
   grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.1fr);
-  /* The rings column anchors row height: compressed by .challenge-info spacing, the info column never exceeds it,
-     so row height equals the rings and divider lines stay consistent; align to start to avoid extra floating gaps from centering. */
   align-items: start;
   gap: 28px;
 }
-
-.challenge-rings {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.challenge-metric {
-  min-width: 0;
-  text-align: center;
-}
-
+.challenge-rings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.challenge-metric { min-width: 0; text-align: center; }
 .challenge-ring {
   position: relative;
   width: min(100%, 140px);
   aspect-ratio: 1;
   margin: 0 auto;
 }
-
 .challenge-ring svg {
   display: block;
   width: 100%;
   height: 100%;
   transform: rotate(-90deg);
 }
-
-.challenge-ring .ring-track {
-  fill: none;
-  stroke: var(--surface-2);
-  stroke-width: 7;
-}
-
+.challenge-ring .ring-track { fill: none; stroke: var(--surface-2); stroke-width: 7; }
 .challenge-ring .ring-fill {
   fill: none;
   stroke: var(--accent);
   stroke-width: 7;
   stroke-linecap: round;
 }
-
 .ring-center {
   position: absolute;
   inset: 0;
@@ -2621,31 +1449,15 @@ main {
   justify-content: center;
   gap: 4px;
 }
-
 .ring-center b {
   font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-
-.ring-center small {
-  margin-left: 4px;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.ring-center span {
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-.challenge-metric-label {
-  margin-top: 12px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
+.ring-center small { margin-left: 4px; font-size: 12px; font-weight: 400; }
+.ring-center span { font-size: 12px; color: var(--text-dim); }
+.challenge-metric-label { margin-top: 12px; font-size: 14px; font-weight: 600; }
 .challenge-metric-label span {
   display: block;
   margin-top: 3px;
@@ -2653,10 +1465,8 @@ main {
   font-size: 12px;
   font-weight: 400;
 }
-
 .challenge-info {
   min-width: 0;
-  /* Stretch to the rings column's height so dividers align across sections; keep row content centered within the column. */
   align-self: stretch;
   align-content: center;
   padding-left: 28px;
@@ -2666,70 +1476,36 @@ main {
   font-size: 13px;
   line-height: 1.6;
 }
-
-.challenge-info>div {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 16px;
-}
-
-.challenge-info>div>span {
-  color: var(--text-dim);
-}
-
-.challenge-info b {
-  color: var(--text);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.challenge-info small,
-.challenge-period p {
+.challenge-info > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; }
+.challenge-info > div > span { color: var(--text-dim); }
+.challenge-info b { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.challenge-info small, .challenge-period p {
   display: block;
   margin: 3px 0 0;
   color: var(--text-dim);
   font-size: 12px;
   font-weight: 400;
 }
-
-.challenge-period {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
+.challenge-period { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .challenge-period b {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 16px;
 }
-
-.challenge-remaining {
-  color: var(--accent);
-  font-size: 12px;
-}
-
-/* Medal row: small image plus caption, on the same grid as other challenge-info rows. */
-.challenge-medal {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
+.challenge-remaining { color: var(--accent); font-size: 12px; }
+.challenge-medal { display: flex; align-items: center; gap: 10px; }
 .challenge-medal img {
   width: 36px;
   height: 36px;
   object-fit: contain;
   flex: none;
 }
-
-/* Auto-join next challenge: a full-width switch at the panel bottom, shown in both panel states. */
 .challenge-auto-row {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 9px;
-  /* Match the section rhythm: 28px above and below the divider. */
   margin-top: 28px;
   padding-top: 28px;
   border-top: 1px solid var(--border);
@@ -2737,12 +1513,7 @@ main {
   font-size: 13px;
   cursor: pointer;
 }
-
-/* Auto-claim at the bottom of the unlimited-card stat. The explanation lives in title to avoid another page-header line. */
-.reading-stats .stat:has(.act-mini) {
-  justify-content: flex-start;
-}
-
+.reading-stats .stat:has(.act-mini) { justify-content: flex-start; }
 .reading-stats .act-mini {
   display: flex;
   align-items: center;
@@ -2757,7 +1528,6 @@ main {
   white-space: nowrap;
   cursor: pointer;
 }
-
 .challenge-history {
   grid-column: 1 / -1;
   display: grid;
@@ -2768,47 +1538,24 @@ main {
   border-top: 1px solid var(--border);
   font-size: 13px;
 }
-
-.challenge-history > span {
-  color: var(--text-dim);
-}
-
-.challenge-history p {
-  margin: 0 0 4px;
-}
-
-.challenge-history b.ok {
-  color: var(--accent);
-}
-
-.challenge-history b.dim {
-  color: var(--text-dim);
-}
-
-/* Collapsed history: only the latest entry shows by default; expanded content scrolls internally with a height limit. */
+.challenge-history > span { color: var(--text-dim); }
+.challenge-history p { margin: 0 0 4px; }
+.challenge-history b.ok { color: var(--accent); }
+.challenge-history b.dim { color: var(--text-dim); }
 .challenge-history-more {
   max-height: 132px;
   overflow-y: auto;
   padding-right: 6px;
   scrollbar-width: thin;
 }
-
-.challenge-history-more[hidden] {
-  display: none;
-}
-
-/* Latest entry and "show all" share a row: entry left, button right. */
+.challenge-history-more[hidden] { display: none; }
 .challenge-history-latest {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
 }
-
-.challenge-history-latest p {
-  margin: 0;
-}
-
+.challenge-history-latest p { margin: 0; }
 .challenge-history-toggle {
   flex: none;
   padding: 0;
@@ -2819,52 +1566,19 @@ main {
   font-size: 12px;
   cursor: pointer;
 }
-
-.challenge-history-toggle:hover {
-  color: var(--accent-strong);
-}
-
+.challenge-history-toggle:hover { color: var(--accent-strong); }
 @container (max-width: 680px) {
-  .official-challenge-body {
-    padding: 24px 20px;
-  }
-
-  .challenge-section-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-
-  .challenge-rings {
-    width: min(100%, 360px);
-    justify-self: center;
-  }
-
-  .challenge-info {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-    padding: 20px 0 0;
-  }
+  .official-challenge-body { padding: 24px 20px; }
+  .challenge-section-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .challenge-rings { width: min(100%, 360px); justify-self: center; }
+  .challenge-info { border-left: 0; border-top: 1px solid var(--border); padding: 20px 0 0; }
 }
-
 @container (max-width: 360px) {
-  .official-challenge-body {
-    padding: 20px;
-  }
-
-  .challenge-rings {
-    gap: 16px;
-  }
-
-  .ring-center b {
-    font-size: 22px;
-  }
-
-  .challenge-info>div {
-    gap: 12px;
-  }
+  .official-challenge-body { padding: 20px; }
+  .challenge-rings { gap: 16px; }
+  .ring-center b { font-size: 22px; }
+  .challenge-info > div { gap: 12px; }
 }
-
-/* ---------- Site-wide details ---------- */
 :root {
   --content-max: 1120px;
   --space-page-x: clamp(18px, 4vw, 42px);
@@ -2875,361 +1589,142 @@ main {
   --radius-block: 20px;
   --radius-card: 28px;
 }
-
-html {
-  background: var(--bg);
-  /* Always reserve scrollbar space so content height changes between views do not cause horizontal shifts */
-  scrollbar-gutter: stable;
-}
-
-body {
-  min-width: 320px;
-}
-
-main {
-  max-width: var(--content-max);
-  padding: var(--space-page-y) var(--space-page-x) 48px;
-}
-
-.view {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.view>.panel,
-.view>.banner {
+html { background: var(--bg); scrollbar-gutter: stable; }
+body { min-width: 320px; }
+main { max-width: var(--content-max); padding: var(--space-page-y) var(--space-page-x) 48px; }
+.view { display: flex; flex-direction: column; gap: 20px; }
+.view > .panel, .view > .banner {
   margin: 0;
 }
-
-.page-head {
-  height: auto;
-  min-height: 42px;
-  margin: 0 0 2px;
-}
-
-.page-title {
-  font-size: clamp(20px, 2vw, 24px);
-  letter-spacing: 0;
-}
-
-.page-actions,
-.logs-toolbar {
+.page-head { height: auto; min-height: 42px; margin: 0 0 2px; }
+.page-title { font-size: clamp(20px, 2vw, 24px); letter-spacing: 0; }
+.page-actions, .logs-toolbar {
   gap: 8px;
   align-items: center;
 }
-
-.panel {
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-}
-
-.panel-bar {
-  min-height: 52px;
-  padding: 14px 20px;
-}
-
-.btn,
-.select {
+.panel { border-radius: var(--radius-card); box-shadow: var(--shadow); }
+.panel-bar { min-height: 52px; padding: 14px 20px; }
+.btn, .select {
   min-height: var(--control-h);
 }
-
-.btn {
-  border-radius: 999px;
-  padding-inline: 16px;
-}
-
-.select {
-  border-radius: 999px;
-  padding-block: 8px;
-}
-
-.empty {
-  padding: 56px 24px;
-}
-
-.reading-stats {
-  gap: 16px;
-}
-
-.reading-stats .stat {
-  border-radius: var(--radius-card);
-  padding: 18px 20px;
-}
-
-.reward-grid {
-  gap: 12px;
-  padding: 18px 20px 22px;
-}
-
-.push-list {
-  gap: 16px;
-}
-
-.push-card {
-  border-radius: var(--radius-card);
-  padding: 20px;
-}
-
+.btn { border-radius: 999px; padding-inline: 16px; }
+.select { border-radius: 999px; padding-block: 8px; }
+.empty { padding: 56px 24px; }
+.reading-stats { gap: 16px; }
+.reading-stats .stat { border-radius: var(--radius-card); padding: 18px 20px; }
+.reward-grid { gap: 12px; padding: 18px 20px 22px; }
+.push-list { gap: 16px; }
+.push-card { border-radius: var(--radius-card); padding: 20px; }
 @media (max-width: 780px) {
-  :root {
-    /* Reduce card radius one step. The bottom dock and dialogs stay at 28px. */
-    --radius-card: 20px;
-  }
-
-  main {
-    padding: 16px 16px 112px;
-  }
-
-  .view {
-    gap: 12px;
-  }
-
-  #view-reading {
-    gap: 12px;
-  }
-
-  .page-head {
-    align-items: flex-start;
-  }
-
-  .page-actions {
-    flex-wrap: wrap;
-  }
-
-  .panel-bar {
-    padding-inline: 16px;
-  }
-
-  .reading-stats {
-    gap: 12px;
-  }
-
-  .reading-stats .stat {
-    padding: 14px 16px;
-  }
-
-  .push-card {
-    padding: 16px;
-  }
-
-  .reward-grid,
-  .official-challenge-body,
-  .config-row,
-  .books-head,
-  .book-grid,
-  .panel-foot,
-  .banner,
-  .reading-rules,
-  .logs-header,
-  .log-row {
+  :root { --radius-card: 20px; }
+  main { padding: 16px 16px 112px; }
+  .view { gap: 12px; }
+  #view-reading { gap: 12px; }
+  .page-head { align-items: flex-start; }
+  .page-actions { flex-wrap: wrap; }
+  .panel-bar { padding-inline: 16px; }
+  .reading-stats { gap: 12px; }
+  .reading-stats .stat { padding: 14px 16px; }
+  .push-card { padding: 16px; }
+  .reward-grid, .official-challenge-body, .config-row, .books-head, .book-grid, .panel-foot, .banner, .reading-rules, .logs-header, .log-row {
     padding-inline: 16px;
   }
 }
-
-/* ---------- Detail pass: lists, logs, and forms ---------- */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-input,
-select,
-button {
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input, select, button {
   -webkit-tap-highlight-color: transparent;
 }
-
-#challenge-panel {
-  height: auto;
-  min-height: 0;
-}
-
-#challenge-panel .book-grid {
-  flex: initial;
-  max-height: 52vh;
-  overflow-y: auto;
-}
-
-#view-logs>.panel {
-  height: calc(100vh - 160px);
-  min-height: 420px;
-}
-
-#view-logs .logs-list {
-  min-height: 320px;
-}
-
+#challenge-panel { height: auto; min-height: 0; }
+#challenge-panel .book-grid { flex: initial; max-height: 52vh; overflow-y: auto; }
+#view-logs > .panel { height: calc(100vh - 160px); min-height: 420px; }
+#view-logs .logs-list { min-height: 320px; }
 .log-row {
   min-height: 48px;
   height: auto;
   padding-top: 10px;
   padding-bottom: 10px;
 }
-
-.log-msg {
-  line-height: 1.45;
-}
-
-.account-row {
-  min-height: 78px;
-}
-
+.log-msg { line-height: 1.45; }
+.account-row { min-height: 78px; }
 .account-row .ops {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-start;
 }
-
-.dialog {
-  border: 0;
-  border-radius: 28px;
-  padding: 0;
-  background: var(--glass);
-  color: var(--text);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(22px) saturate(1.7);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-}
-
-.dialog::backdrop {
-  background: rgba(20, 18, 15, .48);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.dialog-body {
-  padding: 28px;
-}
-
-.dialog-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-
-/* Dialogs, menus, the version popover, and toasts share one glass layer that only blurs what is beneath; cards are excluded. */
-.dd-menu,
-.version-popover,
-.dialog,
-.toast {
+.dialog { border-radius: 28px; padding: 0; color: var(--text); }
+.dialog-body { padding: 28px; }
+.dialog-close { width: 32px; height: 32px; border-radius: 50%; }
+.dd-menu, .version-popover, .dialog, .toast {
   background: var(--glass);
   border: 1px solid var(--glass-line);
   box-shadow: var(--shadow-float);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-
-.toast.error {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 55%, transparent), var(--shadow-float);
-}
-
+.toast.error { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 55%, transparent), var(--shadow-float); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .dd-menu,
-  .version-popover,
-  .dialog,
-  .toast {
+  .dd-menu, .version-popover, .dialog, .toast {
     background: var(--surface);
   }
 }
-
 @media (max-width: 780px) {
-  .account-row {
-    padding: 16px;
-  }
-
-  .account-list {
-    padding: 0;
-  }
-
-  #view-accounts .empty {
-    margin: 0;
-  }
-
-  #view-logs>.panel {
-    height: auto;
-    min-height: 0;
-    max-height: none;
-  }
-
-  #view-logs .logs-list {
-    min-height: 240px;
-  }
-
-  .logs-toolbar {
-    width: 100%;
-  }
-
-  .logs-toolbar .select {
-    flex: 1 1 120px;
-    min-width: 0;
-  }
-
-  #challenge-panel .book-grid {
-    max-height: none;
-  }
-
-  .dialog-body {
-    padding: 22px 18px;
-  }
+  .account-list { padding: 0; }
+  #view-accounts .empty { margin: 0; }
+  #view-logs > .panel { height: auto; min-height: 0; max-height: none; }
+  #view-logs .logs-list { min-height: 240px; }
+  .logs-toolbar { width: 100%; }
+  .logs-toolbar .select { flex: 1 1 120px; min-width: 0; }
+  #challenge-panel .book-grid { max-height: none; }
+  .dialog-body { padding: 22px 18px; }
 }
-/* ---------- Screen size adaptations ---------- */
-/* Keep a readable width on wide screens so content does not stretch indefinitely */
 @media (min-width: 1280px) {
   main { max-width: 1180px; }
   .workspace { margin-left: 216px; }
 }
-
-/* Laptop width: tighten list column gaps while keeping room for actions */
 @media (min-width: 781px) and (max-width: 1100px) {
   main { padding-inline: 24px; }
-  .logs-header, .log-row { padding-inline: 20px; gap: 12px; }
+  .logs-header, .log-row {
+    padding-inline: 20px;
+    gap: 12px;
+  }
   .logs-list { column-gap: 12px; }
   .challenge-info { padding-left: 18px; }
 }
-
-/* Tablet and phone: stack actions vertically so buttons are not squeezed */
 @media (max-width: 640px) {
   .page-head { align-items: flex-start; }
   .page-head-copy { flex: 1 1 100%; }
   .page-actions { width: 100%; }
   .page-actions > .btn { flex: 1 1 auto; }
-  /* Account select shares the title row and sits right; it no longer takes its own row, giving the label and pill room. */
-  #view-reading .page-head,
-  #view-challenge .page-head {
+  #view-reading .page-head, #view-challenge .page-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12px;
     row-gap: 10px;
   }
-  #view-reading .page-head-copy,
-  #view-challenge .page-head-copy {
+  #view-reading .page-head-copy, #view-challenge .page-head-copy {
     grid-column: 1;
     grid-row: 1;
     min-width: 0;
   }
-  #view-challenge .page-head > .field,
-  #view-reading .page-actions {
+  #view-challenge .page-head > .field, #view-reading .page-actions {
     grid-column: 2;
     grid-row: 1;
     width: auto;
     justify-content: flex-end;
   }
-  #view-reading .page-head .dd-toggle,
-  #view-challenge .page-head .dd-toggle {
+  #view-reading .page-head .dd-toggle, #view-challenge .page-head .dd-toggle {
     max-width: min(180px, 50vw);
     min-width: 0;
   }
-  #view-reading .page-head .dd-label,
-  #view-challenge .page-head .dd-label {
+  #view-reading .page-head .dd-label, #view-challenge .page-head .dd-label {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  #view-reading .page-head .dd-menu,
-  #view-challenge .page-head .dd-menu {
+  #view-reading .page-head .dd-menu, #view-challenge .page-head .dd-menu {
     left: auto;
     right: 0;
   }
@@ -3239,27 +1734,23 @@ button {
   .banner { flex-wrap: wrap; gap: 10px 18px; }
   .config-row { align-items: stretch; flex-direction: column; gap: 14px; }
   .field-inline { justify-content: space-between; }
-  .field-inline .select, .field-inline input { flex: 1; max-width: 60%; }
+  .field-inline .select, .field-inline input {
+    flex: 1;
+    max-width: 60%;
+  }
 }
-
-/* Very narrow screens: single column with less decorative spacing */
 @media (max-width: 380px) {
   main { padding-inline: 12px; }
-  .panel-bar, .panel-foot,
-  .official-challenge-body, .config-row, .books-head, .book-grid,
-  .banner, .reading-rules, .logs-header, .log-row { padding-inline: 14px; }
+  .panel-bar, .panel-foot, .official-challenge-body, .config-row, .books-head, .book-grid, .banner, .reading-rules, .logs-header, .log-row {
+    padding-inline: 14px;
+  }
   .challenge-rings { gap: 8px; }
   .challenge-ring { max-width: 122px; }
   .challenge-metric-label { font-size: 12px; }
   .btn { padding-inline: 10px; }
   .dialog-body { padding-inline: 14px; }
 }
-
-/* ---------- Accessibility and control pass ---------- */
-.brand {
-  position: relative;
-}
-
+.brand { position: relative; }
 .brand-version-wrap {
   position: absolute;
   left: 57px;
@@ -3267,33 +1758,16 @@ button {
   margin: 0;
   line-height: 1;
 }
-
-/* On mobile the logo shrinks to 28px and the version label moves directly under the app name.
-   It is positioned against .brand (vertically centered in the top bar), so top is smaller than the desktop 21px. */
 @media (max-width: 780px) {
-  .brand-version-wrap {
-    left: 37px;
-    top: 14px;
-  }
+  .brand-version-wrap { left: 37px; top: 14px; }
 }
-
 .brand-link {
   display: flex;
   align-items: center;
   gap: 9px;
   width: max-content;
 }
-
-/* .brand-version-wrap positions the version label directly under the app name; the text box reserves the label's height
-   so text and label stay vertically centered with the icon, matching the v0.1.7 look. */
-.brand-text {
-  margin-bottom: 13px;
-}
-
-.brand-version.has-update::after {
-  display: none;
-}
-
+.brand-text { margin-bottom: 13px; }
 .version-status {
   display: inline-block;
   width: 8px;
@@ -3306,179 +1780,82 @@ button {
   vertical-align: middle;
   animation: version-pulse 1.6s ease-in-out infinite;
 }
-
-.version-popover {
-  width: 230px;
-  max-width: min(230px, calc(100vw - 32px));
-}
-
-.version-popover a,
-.version-retry {
+.version-popover { width: 230px; max-width: min(230px, calc(100vw - 32px)); }
+.version-popover a, .version-retry {
   color: var(--accent);
   font: inherit;
   font-size: 12px;
 }
-
 .version-retry {
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
 }
-
-.dd-toggle:focus-visible,
-.dd-item:focus-visible {
+.dd-toggle:focus-visible, .dd-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
 .switch input {
   position: absolute;
   opacity: 0;
   width: 1px;
   height: 1px;
 }
-
-.switch input:focus-visible + i {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.push-field {
-  display: grid;
-  gap: 5px;
-}
-
-.push-field > span {
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-.settings-summary {
-  color: var(--text-dim);
-  font-size: 13px;
-  margin-top: -8px;
-}
-
-.log-msg {
-  overflow-wrap: anywhere;
-}
-
+.switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 3px; }
+.push-field { display: grid; gap: 5px; }
+.push-field > span { font-size: 12px; color: var(--text-dim); }
+.settings-summary { color: var(--text-dim); font-size: 13px; margin-top: -8px; }
+.log-msg { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .version-popover {
-    left: auto;
-    right: 0;
-  }
-
+  .version-popover { left: auto; right: 0; }
   .log-row {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 8px;
   }
-
-  /* Hide the header on narrow screens. Field order is fixed, so no "time:" prefixes; otherwise one log entry would take three lines. */
   .log-row > span:not(.log-msg) {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  /* 44px would stretch two-character buttons into circles. Match desktop control height; tap width is still sufficient. */
-  .btn,
-  .dd-toggle,
-  .select,
-  .push-param-input,
-  .field-inline input,
-  .search {
+  .btn, .dd-toggle, .select, .push-param-input, .field-inline input, .search {
     min-height: 36px;
   }
 }
-
-/* On phones, account and push actions fill the card's bottom edge. Pills would become circles and leave a large empty area on the right. */
 @media (max-width: 780px) {
-  .account-row {
-    grid-template-columns: 44px minmax(0, 1fr);
-    gap: 8px 12px;
-    padding: 14px;
-  }
-
-  .account-row .avatar {
-    width: 44px;
-    height: 44px;
-    font-size: 16px;
-  }
-
-  .account-row .ops,
-  .push-card-ops {
+  .account-row { grid-template-columns: 44px minmax(0, 1fr); gap: 8px 12px; padding: 14px; }
+  .account-row .avatar { width: 44px; height: 44px; font-size: 16px; }
+  .account-row .ops, .push-card-ops {
     display: grid;
     gap: 8px;
   }
-
-  .account-row .ops {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .push-card-ops {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .account-row .ops .btn,
-  .push-card-ops .btn {
+  .account-row .ops { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .push-card-ops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-row .ops .btn, .push-card-ops .btn {
     width: 100%;
     height: 36px;
     min-height: 36px;
     padding-inline: 8px;
     border-radius: var(--radius-sm);
   }
-
-  .reward-grid {
-    gap: 8px;
-    padding: 12px;
-  }
-
-  .reward-card {
-    padding: 12px;
-    gap: 6px;
-  }
-
-  .log-row {
-    padding-block: 8px;
-  }
+  .reward-grid { gap: 8px; padding: 12px; }
+  .reward-card { padding: 12px; gap: 6px; }
+  .log-row { padding-block: 8px; }
 }
-
-/* ---------- Narrow sidebar (laptop width) ---------- */
-/* A 216px sidebar takes over a quarter of this width and squeezes the content; shrink it to 88px
-   with icon plus short label, giving width back to content. Placed after the brand rules so it overrides their positioning. */
 @media (min-width: 781px) and (max-width: 1100px) {
-  .sidebar {
-    width: 88px;
-    padding: 18px 12px 16px;
-    align-items: center;
-  }
-
+  .sidebar { width: 88px; padding: 18px 12px 16px; align-items: center; }
   .brand {
     flex-direction: column;
     align-items: center;
     gap: 6px;
     padding: 0;
   }
-
-  .brand-text {
-    display: none;
-  }
-
-  .brand-version-wrap {
-    position: static;
-  }
-
-  .nav {
-    width: 100%;
-    margin-top: 20px;
-    gap: 6px;
-  }
-
+  .brand-text { display: none; }
+  .brand-version-wrap { position: static; }
+  .nav { width: 100%; margin-top: 20px; gap: 6px; }
   .nav-item {
     flex-direction: column;
     justify-content: center;
@@ -3488,144 +1865,59 @@ button {
     font-size: 11px;
     line-height: 1.2;
   }
-
-  .nav-item .nav-icon {
-    width: 20px;
-    height: 20px;
-  }
-
-  .nav-label {
-    display: none;
-  }
-
-  .nav-short {
-    display: block;
-  }
-
-  /* No left accent bar in the narrow rail; the active item is distinguished by background and text color. */
-  .nav-item.active::before {
-    display: none;
-  }
-
-  .sidebar-foot {
-    width: 100%;
-    padding: 12px 0 0;
-  }
-
+  .nav-item .nav-icon { width: 20px; height: 20px; }
+  .nav-label { display: none; }
+  .nav-short { display: block; }
+  .nav-item.active::before { display: none; }
+  .sidebar-foot { width: 100%; padding: 12px 0 0; }
   .theme-toggle {
     width: 44px;
     height: 44px;
     margin: 0 auto;
     padding: 0;
   }
-
-  #theme-label {
-    display: none;
-  }
-
-  .workspace {
-    margin-left: 88px;
-  }
+  #theme-label { display: none; }
+  .workspace { margin-left: 88px; }
 }
-
-/* ---------- Transitions and feedback ---------- */
-
-/* Dialog: opens by rising from slightly smaller and lower while the backdrop darkens; closes in reverse.
-   allow-discrete keeps display and the top layer until the animation ends. A transition without it comes first,
-   so browsers that do not understand allow-discrete fall back to it: opening still animates, closing disappears immediately. */
 .dialog {
   opacity: 0;
   translate: 0 10px;
   scale: 0.96;
-  transition: opacity 0.18s ease, translate 0.24s cubic-bezier(0.2, 0, 0, 1), scale 0.24s cubic-bezier(0.2, 0, 0, 1);
-  transition:
-    opacity 0.18s ease,
-    translate 0.24s cubic-bezier(0.2, 0, 0, 1),
-    scale 0.24s cubic-bezier(0.2, 0, 0, 1),
-    overlay 0.24s allow-discrete,
-    display 0.24s allow-discrete;
+  transition: opacity 0.18s ease, translate 0.24s cubic-bezier(0.2, 0, 0, 1), scale 0.24s cubic-bezier(0.2, 0, 0, 1), overlay 0.24s allow-discrete, display 0.24s allow-discrete;
 }
-
-.dialog[open] {
-  opacity: 1;
-  translate: 0 0;
-  scale: 1;
-}
-
+.dialog[open] { opacity: 1; translate: 0 0; scale: 1; }
 .dialog::backdrop {
   background: transparent;
   backdrop-filter: blur(0);
   -webkit-backdrop-filter: blur(0);
-  transition: background 0.24s ease, backdrop-filter 0.24s ease;
-  transition:
-    background 0.24s ease,
-    backdrop-filter 0.24s ease,
-    overlay 0.24s allow-discrete,
-    display 0.24s allow-discrete;
+  transition: background 0.24s ease, backdrop-filter 0.24s ease, overlay 0.24s allow-discrete, display 0.24s allow-discrete;
 }
-
 .dialog[open]::backdrop {
   background: rgba(18, 17, 16, 0.46);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
-
 @starting-style {
-  .dialog[open] {
-    opacity: 0;
-    translate: 0 10px;
-    scale: 0.96;
-  }
-
-  .dialog[open]::backdrop {
-    background: transparent;
-    backdrop-filter: blur(0);
-    -webkit-backdrop-filter: blur(0);
-  }
+  .dialog[open] { opacity: 0; translate: 0 10px; scale: 0.96; }
+  .dialog[open]::backdrop { background: transparent; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); }
 }
-
-/* Dropdown menus and the version popover gently expand from their trigger. */
-.dd.open .dd-menu,
-.version-popover:not(.hidden) {
+.dd.open .dd-menu, .version-popover:not(.hidden) {
   animation: pop-in 0.16s cubic-bezier(0.2, 0, 0, 1);
 }
-
-@keyframes pop-in {
-  from {
+@keyframes pop-in { from {
     opacity: 0;
     translate: 0 -6px;
     scale: 0.97;
-  }
-}
-
-/* Shrink slightly on press for tactile feedback on touch screens.
-   These components' transitions omit scale, so add it here uniformly; compress fast on press, ease back slowly on release. */
-.btn,
-.dd-toggle,
-.reward-btn,
-.theme-toggle,
-.dialog-close,
-.nav-item {
+  } }
+.btn, .dd-toggle, .reward-btn, .theme-toggle, .dialog-close, .nav-item {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, scale 0.15s ease;
 }
-
-.btn:active:not(:disabled),
-.dd-toggle:active,
-.reward-btn:active:not(:disabled),
-.theme-toggle:active,
-.dialog-close:active,
-.nav-item:active {
+.btn:active:not(:disabled), .dd-toggle:active, .reward-btn:active:not(:disabled), .theme-toggle:active, .dialog-close:active, .nav-item:active {
   scale: 0.97;
   transition-duration: 0.06s;
 }
-
-/* Mobile top bar: the version popover anchors to the left edge so the screen does not clip it; enlarge the close button for easier tapping. */
 @media (max-width: 780px) {
-  .version-popover {
-    left: 0;
-    right: auto;
-  }
-
+  .version-popover { left: 0; right: auto; }
   .dialog-close {
     width: 40px;
     height: 40px;
