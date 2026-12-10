@@ -23,21 +23,21 @@ func main() {
 	// SIGTERM 一并捕获:systemd/裸进程的默认 kill 信号,不捕就跳过优雅退出。
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	dbPath := os.Getenv("WEREAD_DB")
+	dbPath := os.Getenv("PERAPERA_DB")
 	if dbPath == "" {
 		dbPath = "data/upstream.db"
 	}
-	host := os.Getenv("WEREAD_HOST")
+	host := os.Getenv("PERAPERA_HOST")
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	port := os.Getenv("WEREAD_PORT")
+	port := os.Getenv("PERAPERA_PORT")
 	if port == "" {
 		port = "8080"
 	}
-	authEnabled := os.Getenv("WEREAD_USERNAME") != ""
-	if authEnabled != (os.Getenv("WEREAD_PASSWORD") != "") {
-		fatalf("WEREAD_USERNAME 和 WEREAD_PASSWORD 必须同时设置或同时留空")
+	authEnabled := os.Getenv("PERAPERA_USERNAME") != ""
+	if authEnabled != (os.Getenv("PERAPERA_PASSWORD") != "") {
+		fatalf("PERAPERA_USERNAME 和 PERAPERA_PASSWORD 必须同时设置或同时留空")
 	}
 	addr := net.JoinHostPort(host, port)
 	db, err := store.Open(dbPath)
@@ -54,7 +54,7 @@ func main() {
 	app.ResumeInterrupted()
 	store.AddLog(db, "info", "serve", "", "Web 服务已启动,监听 "+addr)
 	if !authEnabled && !isLoopback(host) {
-		msg := "未设置 WEREAD_USERNAME/WEREAD_PASSWORD,且监听地址 " + host + " 不是本机回环,能访问该端口的任何人都可管理账号并读取凭据"
+		msg := "未设置 PERAPERA_USERNAME/PERAPERA_PASSWORD,且监听地址 " + host + " 不是本机回环,能访问该端口的任何人都可管理账号并读取凭据"
 		store.AddLog(db, "warn", "serve", "", msg)
 		fmt.Fprintln(os.Stderr, "警告: "+msg)
 	}

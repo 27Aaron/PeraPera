@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-db_path=${WEREAD_DB:-/data/weread.db}
+db_path=${PERAPERA_DB:-/data/weread.db}
 db_dir=$(dirname "$db_path")
 
 # 绑定挂载会遮住镜像中的 /data 权限；宿主机新目录通常由 Docker 以 root 创建。
