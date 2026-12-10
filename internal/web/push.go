@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/notify"
-	"github.com/27Aaron/weread-kit/internal/store"
+	"github.com/27Aaron/PeraPera/internal/notify"
+	"github.com/27Aaron/PeraPera/internal/store"
 )
 
 var pushTypes = []string{

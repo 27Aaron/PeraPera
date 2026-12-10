@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/web"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/web"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // TestLoginLimitIgnoresFinishedSessions 在途扫码达到上限时拒绝新会话;

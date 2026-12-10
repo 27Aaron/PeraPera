@@ -18,8 +18,8 @@ import (
 
 	"github.com/skip2/go-qrcode"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 //go:embed static

@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 func saveProfile(db *sql.DB, accountVid string, raw json.RawMessage) error {

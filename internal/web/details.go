@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
-	"github.com/27Aaron/weread-kit/internal/upstream"
+	"github.com/27Aaron/PeraPera/internal/store"
+	"github.com/27Aaron/PeraPera/internal/upstream"
 )
 
 // handleAccountDetails 返回账号详情(用户信息/会员卡/书架)。

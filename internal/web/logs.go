@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/27Aaron/weread-kit/internal/store"
+	"github.com/27Aaron/PeraPera/internal/store"
 )
 
 // logf 是 Server 内所有组件写日志的统一入口。

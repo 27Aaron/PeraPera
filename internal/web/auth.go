@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/27Aaron/weread-kit/internal/store"
+	"github.com/27Aaron/PeraPera/internal/store"
 )
 
 const webSessionTTL = 7 * 24 * time.Hour
