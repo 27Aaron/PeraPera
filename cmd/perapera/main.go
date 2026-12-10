@@ -25,7 +25,7 @@ func main() {
 	defer stop()
 	dbPath := os.Getenv("PERAPERA_DB")
 	if dbPath == "" {
-		dbPath = "data/upstream.db"
+		dbPath = "data/perapera.db"
 	}
 	host := os.Getenv("PERAPERA_HOST")
 	if host == "" {
