@@ -1,6 +1,6 @@
 // 网页版阅读上报协议:POST /web/book/read。
 // 签名算法(sg/s)与 appId 生成规则复刻微信读书网页前端,已与社区参考实现逐字对齐,不可改动。
-package weread
+package upstream
 
 import (
 	"context"
