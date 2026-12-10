@@ -14,10 +14,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates wget tzdata su-exec \
-    && addgroup -S -g 10001 weread \
-    && adduser -S -D -H -u 10001 -G weread weread \
+    && addgroup -S -g 10001 perapera \
+    && adduser -S -D -H -u 10001 -G perapera perapera \
     && mkdir -p /data \
-    && chown weread:weread /data
+    && chown perapera:perapera /data
 COPY --from=build /perapera /usr/local/bin/perapera
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 ENV WEREAD_HOST=0.0.0.0 WEREAD_DB=/data/weread.db TZ=Asia/Shanghai
