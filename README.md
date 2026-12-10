@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/weread-kit) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
+[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
 
 ## 界面预览
 
@@ -26,12 +26,12 @@
 ### Docker
 
 ```bash
-docker run -d --name weread-kit \
+docker run -d --name perapera \
   -p 8080:8080 \
   --stop-signal SIGINT \
   -e PERAPERA_HOST=0.0.0.0 \
-  -v weread-data:/data \
-  ghcr.io/27aaron/weread-kit:latest
+  -v perapera-data:/data \
+  ghcr.io/27aaron/perapera:latest
 ```
 
 > `--stop-signal SIGINT` 让容器停止时走应用的优雅退出路径，避免超时后被强杀。
@@ -65,7 +65,7 @@ nix profile install github:27Aaron/WeRead-Kit
 
 ```nix
 {
-  inputs.weread-kit.url = "github:27Aaron/WeRead-Kit";
+  inputs.perapera.url = "github:27Aaron/WeRead-Kit";
 }
 ```
 

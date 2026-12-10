@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English
 
-[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/weread-kit) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
+[![CI](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/WeRead-Kit/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/WeRead-Kit)](https://github.com/27Aaron/WeRead-Kit/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FWeRead--Kit-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/WeRead-Kit/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/WeRead-Kit?logo=go)](https://go.dev/)
 
 A self-hosted web console for [WeChat Read (微信读书)](https://weread.qq.com/) accounts. It runs the daily reading challenge on a schedule, claims weekly reading rewards, and sends notifications when a run finishes or fails.
 
@@ -30,12 +30,12 @@ Once running, open <http://127.0.0.1:8080>. Account data is written to `data/per
 ### Docker
 
 ```bash
-docker run -d --name weread-kit \
+docker run -d --name perapera \
   -p 8080:8080 \
   --stop-signal SIGINT \
   -e PERAPERA_HOST=0.0.0.0 \
-  -v weread-data:/data \
-  ghcr.io/27aaron/weread-kit:latest
+  -v perapera-data:/data \
+  ghcr.io/27aaron/perapera:latest
 ```
 
 > `--stop-signal SIGINT` lets the app shut down cleanly when the container stops, instead of being killed after the timeout.
@@ -69,7 +69,7 @@ Or add it as an input to your own flake:
 
 ```nix
 {
-  inputs.weread-kit.url = "github:27Aaron/WeRead-Kit";
+  inputs.perapera.url = "github:27Aaron/WeRead-Kit";
 }
 ```
 

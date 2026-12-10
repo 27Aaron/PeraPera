@@ -1,7 +1,7 @@
 services:
-  weread-kit:
-    image: ghcr.io/27aaron/weread-kit:latest
-    container_name: weread-kit
+  perapera:
+    image: ghcr.io/27aaron/perapera:latest
+    container_name: perapera
     restart: unless-stopped
     stop_signal: SIGINT
     ports:
