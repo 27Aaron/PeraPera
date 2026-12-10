@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#f4f3ee" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
-  <title>微信读书</title>
+  <title>PeraPera</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <script>
     // 启动前先确定主题，避免亮暗闪烁；优先取用户手动选择，其次跟随系统。
@@ -21,7 +21,7 @@
     // 字库没在绘制前就绪就改走系统字体，避免先系统字体、再换今楷。
     (function () {
       var sample = '400 15px "TsangerJinKai02"';
-      var text = "微信读书";
+      var text = "PeraPera";
       var done = function (ok) {
         if (ok || document.fonts.check(sample, text)) return;
         document.documentElement.classList.add("font-fallback");
@@ -39,7 +39,7 @@
     <div class="brand">
       <a class="brand-link" href="/" id="brand-link">
         <img class="brand-mark" src="/favicon.png" alt="" aria-hidden="true" />
-        <span class="brand-text">微信读书</span>
+        <span class="brand-text">PeraPera</span>
       </a>
       <div class="brand-version-wrap">
         <!-- 版本号由 /api/version 提供，避免发布时同时修改前端和 Go 代码。 -->
