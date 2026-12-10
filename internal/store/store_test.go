@@ -153,7 +153,7 @@ func TestDeletePurgesLogs(t *testing.T) {
 
 // 回归:相对路径经 url.URL 构造 DSN 曾报 invalid uri authority。
 func TestOpenRelativePath(t *testing.T) {
-	dir := "weread-kit-testdata-relative"
+	dir := "perapera-testdata-relative"
 	defer os.RemoveAll(dir)
 	db, err := Open(filepath.Join(dir, "test.db"))
 	if err != nil {

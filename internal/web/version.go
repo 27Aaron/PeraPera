@@ -94,7 +94,7 @@ func (s *Server) latestRelease(ctx context.Context) *latestRelease {
 func fetchLatestRelease(ctx context.Context) *latestRelease {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/27Aaron/WeRead-Kit/releases/latest", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/27Aaron/PeraPera/releases/latest", nil)
 	if err != nil {
 		return nil
 	}
