@@ -117,13 +117,13 @@ gofmt -l .
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。完整更新历史见 [CHANGELOG.md](CHANGELOG.md)。
+本项目基于 [GNU General Public License v3.0](LICENSE) 开源。完整更新历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 [badge-release]: https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=fff&label=release&labelColor=000000&color=D85A30
 [badge-ci]:      https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=fff&label=CI&labelColor=000000
 [badge-docker]:  https://img.shields.io/badge/ghcr.io-fff?style=for-the-badge&logo=docker&logoColor=378ADD&label=docker&labelColor=000000&color=378ADD
 [badge-go]:      https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=7F77DD&label=go&labelColor=000000&color=7F77DD
-[badge-license]: https://img.shields.io/badge/MIT-fff?style=for-the-badge&logo=opensourceinitiative&logoColor=fff&label=license&labelColor=000000&color=1D9E75
+[badge-license]: https://img.shields.io/badge/GPL--3.0-fff?style=for-the-badge&logo=opensourceinitiative&logoColor=fff&label=license&labelColor=000000&color=1D9E75
 
 [link-release]:  https://github.com/27Aaron/PeraPera/releases
 [link-ci]:       https://github.com/27Aaron/PeraPera/actions/workflows/release.yml

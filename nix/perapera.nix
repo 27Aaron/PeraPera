@@ -42,7 +42,7 @@ in
     meta = with lib; {
       description = "PeraPera - reading account management and reading challenge automation";
       homepage = "https://github.com/27Aaron/PeraPera";
-      license = licenses.mit;
+      license = licenses.gpl3Only;
       mainProgram = "perapera";
       platforms = platforms.unix;
     };
