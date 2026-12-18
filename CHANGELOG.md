@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-12-18
+
+### ✨ 新增
+
+- 二进制程序支持 `-h`/`--help` 查看用法与环境变量说明，以及 `-v`/`--version` 查看版本号与构建信息；传入未知参数或多余位置参数时返回非零退出码并提示帮助
+
+### 🔄 变更
+
+- 开源协议由 MIT 更改为 GNU General Public License v3.0（GPL-3.0）
+
 ## [v0.6.0] - 2026-12-10
 
 > 本版本包含破坏性变更：配置前缀、数据库文件、会话 Cookie 与 Docker/Nix 名称已更新，旧数据不会自动迁移。升级前请更新配置并重新部署。
@@ -388,6 +398,7 @@
 - 多平台二进制发布(linux/darwin/windows × amd64/arm64)、Docker 多架构镜像、Nix flake 开发环境
 - MIT 许可
 
+[v0.6.1]: https://github.com/27Aaron/PeraPera/releases/tag/v0.6.1
 [v0.6.0]: https://github.com/27Aaron/PeraPera/releases/tag/v0.6.0
 [v0.5.4]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.4
 [v0.5.3]: https://github.com/27Aaron/PeraPera/releases/tag/v0.5.3
