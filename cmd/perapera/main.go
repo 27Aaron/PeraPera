@@ -5,11 +5,15 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +23,9 @@ import (
 )
 
 func main() {
+	if handled, code := parseCLI(os.Args[1:], os.Stdout, os.Stderr); handled {
+		os.Exit(code)
+	}
 	loadDotEnv(".env")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -74,6 +81,93 @@ func main() {
 		os.Exit(1)
 	}
 	<-shutdownDone
+}
+
+// parseCLI handles command-line flags. It returns handled=true when the process
+// should exit with code instead of starting the web server.
+func parseCLI(args []string, stdout, stderr io.Writer) (handled bool, code int) {
+	fs := flag.NewFlagSet("perapera", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	var showVersion bool
+	fs.BoolVar(&showVersion, "version", false, "显示版本信息并退出")
+	fs.BoolVar(&showVersion, "v", false, "显示版本信息并退出")
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(stdout)
+			return true, 0
+		}
+		fmt.Fprintf(stderr, "参数错误: %v\n使用 --help 查看帮助。\n", err)
+		return true, 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "不支持的参数: %s\n使用 --help 查看帮助。\n", strings.Join(fs.Args(), " "))
+		return true, 2
+	}
+	if showVersion {
+		fmt.Fprintln(stdout, versionString())
+		return true, 0
+	}
+	return false, 0
+}
+
+func printUsage(w io.Writer) {
+	fmt.Fprint(w, `PeraPera - 自托管自动化阅读控制台
+
+用法:
+  perapera [选项]
+
+选项:
+  -h, --help       显示帮助信息并退出
+  -v, --version    显示版本信息并退出
+
+环境变量（也可写入当前目录的 .env 文件，不覆盖已有环境变量）:
+  PERAPERA_HOST           监听地址（默认 127.0.0.1）
+  PERAPERA_PORT           Web 控制台端口（默认 8080）
+  PERAPERA_DB             SQLite 数据库路径（默认 data/perapera.db）
+  PERAPERA_USERNAME       Web 登录账号（需与 PERAPERA_PASSWORD 同时设置）
+  PERAPERA_PASSWORD       Web 登录密码
+  PERAPERA_ALLOWED_HOSTS  未设密码时额外接受的 DNS Host 名称（逗号分隔）
+  TZ                      每日阅读任务使用的时区（默认系统时区）
+`)
+}
+
+func versionString() string {
+	rev, dirty := buildVCSInfo()
+	return formatVersion(web.Version, runtime.Version(), runtime.GOOS, runtime.GOARCH, rev, dirty)
+}
+
+func buildVCSInfo() (rev string, dirty bool) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "", false
+	}
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	return rev, dirty
+}
+
+func formatVersion(version, goVersion, goos, goarch, rev string, dirty bool) string {
+	meta := make([]string, 0, 2)
+	if rev != "" {
+		short := rev
+		if len(short) > 7 {
+			short = short[:7]
+		}
+		if dirty {
+			short += "-dirty"
+		}
+		meta = append(meta, short)
+	}
+	meta = append(meta, goVersion+" "+goos+"/"+goarch)
+	return fmt.Sprintf("perapera v%s (%s)", strings.TrimPrefix(version, "v"), strings.Join(meta, ", "))
 }
 
 func envOr(key, fallback string) string {
