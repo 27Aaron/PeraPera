@@ -1,25 +1,39 @@
-# PeraPera
+<div align="center">
 
-English | [简体中文](README.zh-CN.md)
+<p><img src="internal/web/static/favicon.webp" width="96" alt="PeraPera" /></p>
 
-[![CI](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml/badge.svg)](https://github.com/27Aaron/PeraPera/actions/workflows/release.yml) [![Release](https://img.shields.io/github/v/release/27Aaron/PeraPera)](https://github.com/27Aaron/PeraPera/releases) [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2F27Aaron%2FPeraPera-2496ED?logo=docker&logoColor=white)](https://github.com/27Aaron/PeraPera/pkgs/container/perapera) [![Go Version](https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?logo=go)](https://go.dev/)
+### PeraPera · ぺらぺら
 
-A self-hosted console that automates reading challenges and weekly reward claims, and sends a notification when a run completes or fails. Account data stays in a local SQLite database.
+**取自日语翻书拟声词「ぺらぺら」的自托管自动化阅读控制台**
 
-## Features
+阅读挑战 · 周奖励自动领取 · 多账号 SQLite · 单二进制与 Docker
 
-- **Daily reading challenge**: runs every day at the configured time and duration; skips when at least 1 minute was already read that day; pick books or leave the list empty to choose a random shelf book; manual runs and resume are supported.
-- **Automatic reward claims**: pick a tier and prize once; it is claimed every week as soon as it unlocks.
-- **Notifications**: Bark, Telegram, ServerChan and PushPlus, sent when a run completes, is interrupted or fails.
-- **Multiple accounts**: sign in with a QR code; each account keeps its own settings; optional console password.
-- **Run log**: filter by account and level to see scheduling, renewal, reading reports and notification results.
-- **Web console**: light and dark themes, phone-friendly.
+[![Release][badge-release]][link-release]&nbsp;
+[![CI][badge-ci]][link-ci]&nbsp;
+[![Docker][badge-docker]][link-docker]&nbsp;
+[![Go][badge-go]][link-go]&nbsp;
+[![License][badge-license]][link-license]
 
-## Quick start
+[功能特性](#功能特性) &nbsp;·&nbsp; [快速开始](#快速开始) &nbsp;·&nbsp; [使用流程](#使用流程) &nbsp;·&nbsp; [配置说明](#配置) &nbsp;·&nbsp; [更新记录](CHANGELOG.md)
 
-Open <http://127.0.0.1:8080> after starting; data defaults to `data/perapera.db`.
+</div>
+
+## 功能特性
+
+- **自动阅读挑战**：每日按设定时间和时长执行，当天已读满 1 分钟自动跳过；可指定书单或留空从书架随机选书，支持手动执行与断点续跑。
+- **自动领取周奖励**：选定档位和奖品后，每周达成条件即自动领取。
+- **多渠道推送通知**：支持 Bark、Telegram、Server酱和 PushPlus，在阅读完成、中断或失败时即时推送。
+- **多账号管理**：扫码登录，各账号配置互相独立，支持开启 Web 控制台登录密码保护。
+- **结构化运行日志**：按账号和级别筛选，清晰追踪任务调度、会话续期、阅读上报与推送结果。
+- **响应式 Web 控制台**：内置浅色 / 深色主题，兼顾桌面与手机浏览器，账号数据保存在本地 SQLite。
+
+## 快速开始
+
+启动后访问 <http://127.0.0.1:8080>，数据默认写入 `data/perapera.db`。
 
 ### Docker
+
+GHCR 提供多架构镜像（`linux/amd64`、`linux/arm64`）：
 
 ```bash
 docker run -d --name perapera \
@@ -30,60 +44,67 @@ docker run -d --name perapera \
   ghcr.io/27aaron/perapera:latest
 ```
 
-If the port is reachable from your LAN or the internet, set `PERAPERA_USERNAME` and `PERAPERA_PASSWORD`; without a password, anyone who can reach the port can manage accounts. The repository also ships `compose.yaml`; run `docker compose up -d`.
+仓库内置 [`compose.yaml`](compose.yaml)（含 `/readyz` 健康检查），可直接运行 `docker compose up -d`。
 
-### Prebuilt binaries
+> [!IMPORTANT]
+> 端口对局域网或公网开放时，请务必同时设置 `PERAPERA_USERNAME` 和 `PERAPERA_PASSWORD`。未设密码时，任何能访问端口的人都可以管理账号。
 
-Download the build for your platform from [Releases](https://github.com/27Aaron/PeraPera/releases).
+### 下载二进制
+
+前往 [GitHub Releases][link-release] 下载对应平台的单文件静态二进制（支持 `linux` / `darwin` / `windows` 的 `amd64` 与 `arm64`）。
 
 ### Nix
 
 ```bash
 nix run github:27Aaron/PeraPera
+# 或安装到 profile
 nix profile install github:27Aaron/PeraPera
 ```
 
-### From source
+### 从源码运行
+
+需要 **Go 1.27+**：
 
 ```bash
 go run ./cmd/perapera
-# or
+# 或编译为二进制
 go build -o perapera ./cmd/perapera && ./perapera
 ```
 
-Requires Go 1.27 or later.
+## 使用流程
 
-## Usage
+1. 在「我的账号」扫码添加账号。
+2. 在「阅读挑战」设置书籍、开始时间和时长，开启自动参与。
+3. 在「我的阅读」选择奖励档位与奖品。
+4. 在「推送设置」填写渠道参数并发送测试消息。
+5. 遇到异常时，在「运行日志」按账号和级别筛选排查。
 
-1. Add an account in My Accounts (我的账号) by scanning the QR code.
-2. In Reading Challenge (阅读挑战), set the books, start time and duration, then enable automatic participation.
-3. In My Reading (我的阅读), choose a reward tier.
-4. In Notifications (推送设置), fill in the channel parameters and send a test message.
-5. When something goes wrong, filter Run Log (运行日志) by account and level.
+## 行为说明
 
-## Behavior
+- **停止与续跑**：主动停止后当天不会自动重试；崩溃、重启或异常退出会在下次启动时自动续跑。
+- **会话续期**：会话过期自动续期并写回数据库；若持续失败，可在账号页刷新数据或重新扫码。
+- **时区规则**：每日时间按进程时区计算。Docker 镜像默认 `Asia/Taipei`；直接运行二进制使用系统时区，可按需设置 `TZ`。
+- **删除账号**：仅清理本地数据，不影响上游账号。
+- **数据备份**：请备份整个 `data/` 目录，建议先停止服务。
 
-- Stopping a run manually prevents an automatic retry that day; a crash, restart or abnormal exit resumes it on the next start.
-- An expired session is renewed and the new credentials are saved; if renewal keeps failing, refresh the account on the accounts page or scan the QR code again.
-- Daily times use the process time zone. Docker defaults to `Asia/Taipei`; a binary uses the system zone, so set `TZ` if you need another zone.
-- Deleting an account removes only local data; the upstream account is not affected.
-- Back up the whole `data/` directory, preferably with the service stopped.
+## 配置
 
-## Configuration
+复制 [`.env.example`](.env.example) 为 `.env`，或直接通过环境变量传入：
 
-Copy `.env.example` to `.env`, or set environment variables:
-
-| Variable | Default | Purpose |
+| 变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `PERAPERA_HOST` | `127.0.0.1` | Listen address; use `0.0.0.0` in a container |
-| `PERAPERA_PORT` | `8080` | Web port |
-| `PERAPERA_DB` | `data/perapera.db` | SQLite database path |
-| `PERAPERA_USERNAME` | empty | Console login username; set together with the password |
-| `PERAPERA_PASSWORD` | empty | Console login password |
-| `PERAPERA_ALLOWED_HOSTS` | empty | Extra DNS `Host` names (comma-separated) accepted while no password is set; loopback names and IP addresses are always accepted |
-| `TZ` | system time zone (`Asia/Taipei` in the image) | Time zone used for the daily schedule |
+| `PERAPERA_HOST` | `127.0.0.1` | 监听地址（容器内使用 `0.0.0.0`） |
+| `PERAPERA_PORT` | `8080` | Web 控制台端口 |
+| `PERAPERA_DB` | `data/perapera.db` | SQLite 数据库路径 |
+| `PERAPERA_USERNAME` | 空 | Web 登录账号（需与密码同时设置） |
+| `PERAPERA_PASSWORD` | 空 | Web 登录密码 |
+| `PERAPERA_ALLOWED_HOSTS` | 空 | 未设密码时额外接受的 DNS `Host` 名称（逗号分隔）；回环名称与 IP 地址始终接受 |
+| `TZ` | 系统时区（镜像内为 `Asia/Taipei`） | 每日阅读任务使用的时区 |
 
-## Development
+## 开发
+
+<details>
+<summary>展开开发环境与常用命令</summary>
 
 ```bash
 nix develop
@@ -92,6 +113,20 @@ go build ./...
 gofmt -l .
 ```
 
-## Changelog
+</details>
 
-See [CHANGELOG.md](CHANGELOG.md) (in Chinese).
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。完整更新历史见 [CHANGELOG.md](CHANGELOG.md)。
+
+[badge-release]: https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=fff&label=release&labelColor=000000&color=D85A30
+[badge-ci]:      https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=fff&label=CI&labelColor=000000
+[badge-docker]:  https://img.shields.io/badge/ghcr.io-fff?style=for-the-badge&logo=docker&logoColor=378ADD&label=docker&labelColor=000000&color=378ADD
+[badge-go]:      https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=7F77DD&label=go&labelColor=000000&color=7F77DD
+[badge-license]: https://img.shields.io/badge/MIT-fff?style=for-the-badge&logo=opensourceinitiative&logoColor=fff&label=license&labelColor=000000&color=1D9E75
+
+[link-release]:  https://github.com/27Aaron/PeraPera/releases
+[link-ci]:       https://github.com/27Aaron/PeraPera/actions/workflows/release.yml
+[link-docker]:   https://github.com/27Aaron/PeraPera/pkgs/container/perapera
+[link-go]:       https://go.dev/
+[link-license]:  LICENSE
