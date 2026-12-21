@@ -2,17 +2,21 @@
 
 <p><img src="internal/web/static/favicon.webp" width="96" alt="PeraPera" /></p>
 
-### PeraPera · ぺらぺら
+<h3>PeraPera · ぺらぺら</h3>
+
+<p><img src="https://raw.githubusercontent.com/27Aaron/27Aaron/main/assets/dividers/laser.svg" width="520" alt="" /></p>
 
 **取自日语翻书拟声词「ぺらぺら」的自托管自动化阅读控制台**
 
-阅读挑战 · 周奖励自动领取 · 多账号 SQLite · 单二进制与 Docker
+多账号阅读挑战 · 周奖励自动领取 · 多渠道推送 · 单二进制 / Docker
 
-[![Release][badge-release]][link-release]&nbsp;
-[![CI][badge-ci]][link-ci]&nbsp;
-[![Docker][badge-docker]][link-docker]&nbsp;
-[![Go][badge-go]][link-go]&nbsp;
-[![License][badge-license]][link-license]
+<p>
+  <a href="https://github.com/27Aaron/PeraPera/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=F2F2F4&label=release&labelColor=1B1B1D&color=F29A94" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=2B2A2C&label=release&labelColor=F7F2EE&color=CE514F" /><img alt="Release" src="https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=F2F2F4&label=release&labelColor=1B1B1D&color=F29A94" /></picture></a>
+  <a href="https://github.com/27Aaron/PeraPera/actions/workflows/release.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=8BC799&label=CI&labelColor=1B1B1D&color=F29A94" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=3D8051&label=CI&labelColor=F7F2EE&color=CE514F" /><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=8BC799&label=CI&labelColor=1B1B1D&color=F29A94" /></picture></a>
+  <a href="https://github.com/27Aaron/PeraPera/pkgs/container/perapera"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/docker-ghcr.io-F29A94?style=for-the-badge&logo=docker&logoColor=7FB8DF&labelColor=1B1B1D" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/docker-ghcr.io-CE514F?style=for-the-badge&logo=docker&logoColor=3D7AA3&labelColor=F7F2EE" /><img alt="Docker" src="https://img.shields.io/badge/docker-ghcr.io-F29A94?style=for-the-badge&logo=docker&logoColor=7FB8DF&labelColor=1B1B1D" /></picture></a>
+  <a href="https://go.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=84CCCA&label=go&labelColor=1B1B1D&color=F29A94" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=2E8088&label=go&labelColor=F7F2EE&color=CE514F" /><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=84CCCA&label=go&labelColor=1B1B1D&color=F29A94" /></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/license-GPL--3.0-F29A94?style=for-the-badge&logo=opensourceinitiative&logoColor=C2A2E8&labelColor=1B1B1D" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/license-GPL--3.0-CE514F?style=for-the-badge&logo=opensourceinitiative&logoColor=7D5EA0&labelColor=F7F2EE" /><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-F29A94?style=for-the-badge&logo=opensourceinitiative&logoColor=C2A2E8&labelColor=1B1B1D" /></picture></a>
+</p>
 
 [功能特性](#功能特性) &nbsp;·&nbsp; [快速开始](#快速开始) &nbsp;·&nbsp; [使用流程](#使用流程) &nbsp;·&nbsp; [配置说明](#配置) &nbsp;·&nbsp; [更新记录](CHANGELOG.md)
 
@@ -51,7 +55,7 @@ docker run -d --name perapera \
 
 ### 下载二进制
 
-前往 [GitHub Releases][link-release] 下载对应平台的单文件静态二进制（支持 `linux` / `darwin` / `windows` 的 `amd64` 与 `arm64`）。
+前往 [GitHub Releases](https://github.com/27Aaron/PeraPera/releases) 下载对应平台的单文件静态二进制（支持 `linux` / `darwin` / `windows` 的 `amd64` 与 `arm64`）。
 
 ### Nix
 
@@ -118,15 +122,3 @@ gofmt -l .
 ## 开源协议
 
 本项目基于 [GNU General Public License v3.0](LICENSE) 开源。完整更新历史见 [CHANGELOG.md](CHANGELOG.md)。
-
-[badge-release]: https://img.shields.io/github/v/release/27Aaron/PeraPera?style=for-the-badge&logo=github&logoColor=fff&label=release&labelColor=000000&color=D85A30
-[badge-ci]:      https://img.shields.io/github/actions/workflow/status/27Aaron/PeraPera/release.yml?style=for-the-badge&logo=githubactions&logoColor=fff&label=CI&labelColor=000000
-[badge-docker]:  https://img.shields.io/badge/ghcr.io-fff?style=for-the-badge&logo=docker&logoColor=378ADD&label=docker&labelColor=000000&color=378ADD
-[badge-go]:      https://img.shields.io/github/go-mod/go-version/27Aaron/PeraPera?style=for-the-badge&logo=go&logoColor=7F77DD&label=go&labelColor=000000&color=7F77DD
-[badge-license]: https://img.shields.io/badge/GPL--3.0-fff?style=for-the-badge&logo=opensourceinitiative&logoColor=fff&label=license&labelColor=000000&color=1D9E75
-
-[link-release]:  https://github.com/27Aaron/PeraPera/releases
-[link-ci]:       https://github.com/27Aaron/PeraPera/actions/workflows/release.yml
-[link-docker]:   https://github.com/27Aaron/PeraPera/pkgs/container/perapera
-[link-go]:       https://go.dev/
-[link-license]:  LICENSE
